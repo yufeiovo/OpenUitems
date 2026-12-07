@@ -26,7 +26,7 @@ public final class PostProcessingModule extends Module implements PostSettings {
 
     @Override
     public boolean blur() {
-        return isEnabled() && (blur.getValue() || mc.currentScreen instanceof AbstractClickGui);
+        return isEnabled() && blur.getValue();
     }
 
     @Override
