@@ -1,6 +1,7 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay.impl.modulelist;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -8,9 +9,9 @@ import org.jetbrains.annotations.NotNull;
 import wtf.uitems.client.OpalClient;
 import wtf.uitems.client.feature.module.Module;
 import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
@@ -30,7 +31,7 @@ public final class ModuleElement implements Comparable<ModuleElement> {
         this.module = module;
     }
 
-    public void render(final DrawContext context, final int index, final boolean isBloom, final float previousWidth, final float nextWidth) {
+    public void render(final ImDrawList draw, final DrawContext context, final int index) {
         if (this.xAnimation == null || this.yAnimation == null || this.heightAnimation == null) {
             return;
         }
@@ -59,48 +60,33 @@ public final class ModuleElement implements Comparable<ModuleElement> {
         final float lineHeight = this.getOffset();
         final ToggledSettings.BackgroundMode backgroundMode = this.settings.getBackgroundMode();
 
+        final float left = posX - 6.5F;
+        final float rowWidth = this.width + 6.5F;
+
         if (backgroundMode == ToggledSettings.BackgroundMode.BLUR) {
             final HUDModule overlay = OpalClient.getInstance().getModuleRepository().getModule(HUDModule.class);
-            NVGRenderer.rect(
-                    (posX - anchorRight - 6.5F) * scale + anchorRight, posY * scale,
-                    (this.width + 6.5F) * scale, lineHeight * scale, NVGRenderer.BLUR_PAINT, overlay.getBlurSampleOpacity()
-            );
+            Effects.blur(draw, left, posY, left + rowWidth, posY + lineHeight, 0, 0, overlay.getBlurSampleOpacity());
+            Draw.rect(draw, left, posY, rowWidth, lineHeight, overlay.getBlurBackgroundColor());
+            overlay.renderBlurTextureOverlay(draw, left, posY, rowWidth, lineHeight, 0F);
+        } else if (backgroundMode == ToggledSettings.BackgroundMode.THEME) {
+            final int startColor = ColorUtility.applyOpacity(colors.first, 0.22F);
+            final int endColor = ColorUtility.applyOpacity(colors.second, 0.18F);
+            Draw.gradient(draw, left, posY, rowWidth, lineHeight, 0, startColor, endColor, 0F);
         }
 
-        NVGRenderer.scale(
-                scale,
-                anchorRight,
-                anchorY,
-                0,
-                0,
-                () -> {
-                    if (backgroundMode == ToggledSettings.BackgroundMode.BLUR) {
-                        final HUDModule overlay = OpalClient.getInstance().getModuleRepository().getModule(HUDModule.class);
-                        NVGRenderer.rect(posX - 6.5F, posY, this.width + 6.5F, lineHeight, overlay.getBlurBackgroundColor());
-                        overlay.renderBlurTextureOverlay(posX - 6.5F, posY, this.width + 6.5F, lineHeight, 0F);
-                    } else if (backgroundMode == ToggledSettings.BackgroundMode.THEME) {
-                        final int startColor = ColorUtility.applyOpacity(colors.first, 0.22F);
-                        final int endColor = ColorUtility.applyOpacity(colors.second, 0.18F);
-                        NVGRenderer.rectGradient(posX - 6.5F, posY, this.width + 6.5F, lineHeight, startColor, endColor, 0F);
-                    }
+        final ToggledSettings.BarMode barMode = settings.getBarMode().getValue();
+        if (barMode != ToggledSettings.BarMode.NONE && barMode != ToggledSettings.BarMode.OUTLINE) {
+            final float xOffset = barMode == ToggledSettings.BarMode.LEFT ? -4.5F : width - 2.5F;
 
-                    final ToggledSettings.BarMode barMode = settings.getBarMode().getValue();
-                    if (barMode != ToggledSettings.BarMode.NONE && barMode != ToggledSettings.BarMode.OUTLINE) {
-                        final float xOffset = barMode == ToggledSettings.BarMode.LEFT ? -4.5F : width - 2.5F;
+            Draw.rounded(draw, posX + xOffset + 0.5F, posY + 2.5F, 1.F, 8.F, radius, ColorUtility.getShadowColor(color));
+            Draw.rounded(draw, posX + xOffset, posY + 2.F, 1.F, 8.F, radius, color);
+        }
 
-                        NVGRenderer.roundedRect(posX + xOffset + 0.5F, posY + 2.5F, 1.F, 8.F, radius, ColorUtility.getShadowColor(color));
-                        NVGRenderer.roundedRect(posX + xOffset, posY + 2.F, 1.F, 8.F, radius, color);
-                    }
+        if (this.settings.getFontMode().getValue() != ToggledSettings.FontMode.VANILLA) {
+            wtf.uitems.client.renderer.imgui.Text.shadow(draw, getFont(), this.text, posX - getTextOffset(barMode), posY + 9.F, 8.F, color);
+        }
 
-                    final float textOffset = getTextOffset(barMode);
-                    if (this.settings.getFontMode().getValue() != ToggledSettings.FontMode.VANILLA) {
-                        getFont().drawStringWithShadow(this.text, posX - textOffset, posY + 9.F, 8.F, color);
-                    }
-                }
-        );
-
-        if (!isBloom && this.settings.getFontMode().getValue() == ToggledSettings.FontMode.VANILLA) {
-            final ToggledSettings.BarMode barMode = settings.getBarMode().getValue();
+        if (this.settings.getFontMode().getValue() == ToggledSettings.FontMode.VANILLA) {
             final float textOffset = getTextOffset(barMode);
             context.getMatrices().pushMatrix();
             context.getMatrices().translate(anchorRight, anchorY);
@@ -119,15 +105,11 @@ public final class ModuleElement implements Comparable<ModuleElement> {
         };
     }
 
-    private static final NVGTextRenderer DEFAULT_FONT = FontRepository.getFont("productsans-medium");
-    private static final NVGTextRenderer MIFONT = FontRepository.getFont("Mifont");
-    private static final NVGTextRenderer TENACITY_BOLD_FONT = FontRepository.getFont("tenacity-bold");
-
-    private NVGTextRenderer getFont() {
+    private Font getFont() {
         return switch (this.settings.getFontMode().getValue()) {
-            case MIFONT -> MIFONT;
-            case TENACITY_BOLD -> TENACITY_BOLD_FONT;
-            default -> DEFAULT_FONT;
+            case MIFONT -> Font.MIFONT;
+            case TENACITY_BOLD -> Font.TENACITY_BOLD;
+            default -> Font.PRODUCT_SANS_MEDIUM;
         };
     }
 
@@ -205,7 +187,7 @@ public final class ModuleElement implements Comparable<ModuleElement> {
         if (this.settings.getFontMode().getValue() == ToggledSettings.FontMode.VANILLA) {
             this.width = mc.textRenderer.getWidth(this.text);
         } else {
-            this.width = getFont().getStringWidth(this.text, 8.F);
+            this.width = wtf.uitems.client.renderer.imgui.Text.width(getFont(), this.text, 8.F);
         }
 
         return !this.text.equals(previousText) || this.width != previousWidth;

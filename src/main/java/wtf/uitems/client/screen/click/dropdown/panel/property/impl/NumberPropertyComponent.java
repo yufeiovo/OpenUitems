@@ -1,10 +1,11 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property.impl;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.property.impl.number.NumberProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyPanel;
 import wtf.uitems.utility.misc.HoverUtility;
 import wtf.uitems.utility.misc.math.MathUtility;
@@ -26,15 +27,15 @@ public final class NumberPropertyComponent extends PropertyPanel<NumberProperty>
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
         setHeight(PropertyPanel.isJelloStyle() ? JELLO_ROW_HEIGHT : 26);
 
-        super.render(context, mouseX, mouseY, delta);
+        super.render(draw, context, mouseX, mouseY, delta);
 
         final NumberProperty property = getProperty();
-        final NVGTextRenderer font = FontRepository.getFont("productsans-medium");
+        final Font font = Font.PRODUCT_SANS_MEDIUM;
 
-        font.drawString(property.getName(), x + (PropertyPanel.isJelloStyle() ? 0F : 5F), y + (PropertyPanel.isJelloStyle() ? 12.5F : 8.5F), PropertyPanel.isJelloStyle() ? 9F : 7F, getTitleColor());
+        Text.draw(draw, font, property.getName(), x + (PropertyPanel.isJelloStyle() ? 0F : 5F), y + (PropertyPanel.isJelloStyle() ? 12.5F : 8.5F), PropertyPanel.isJelloStyle() ? 9F : 7F, getTitleColor());
 
         final float sliderWidth = PropertyPanel.isJelloStyle() ? JELLO_SLIDER_WIDTH : width - 12;
         final float sliderHeight = PropertyPanel.isJelloStyle() ? 4F : 2.5F;
@@ -60,24 +61,24 @@ public final class NumberPropertyComponent extends PropertyPanel<NumberProperty>
             this.dragAnimation.run((float) destination);
         }
 
-        NVGRenderer.roundedRect(sliderX, sliderY, sliderWidth, sliderHeight, sliderHeight / 2f, PropertyPanel.isJelloStyle() ? 0xFFD8E7FB : getTrackColor());
+        Draw.rounded(draw, sliderX, sliderY, sliderWidth, sliderHeight, sliderHeight / 2f, PropertyPanel.isJelloStyle() ? 0xFFD8E7FB : getTrackColor());
 
         final float dragAnim = dragAnimation.getValue();
         if (dragAnim > 1) {
             if (PropertyPanel.isJelloStyle()) {
-                NVGRenderer.roundedRect(sliderX, sliderY, dragAnim, sliderHeight, sliderHeight / 2f, 0xFF4DA1FF);
+                Draw.rounded(draw, sliderX, sliderY, dragAnim, sliderHeight, sliderHeight / 2f, 0xFF4DA1FF);
             } else {
                 final int color = getAccentColor();
-                NVGRenderer.roundedRectGradient(sliderX, sliderY, dragAnim, sliderHeight, sliderHeight / 2f, color, ColorUtility.darker(color, 0.5F), 90);
+                Draw.gradient(draw, sliderX, sliderY, dragAnim, sliderHeight, sliderHeight / 2f, color, ColorUtility.darker(color, 0.5F), 90);
             }
         }
 
         if (PropertyPanel.isJelloStyle()) {
-            NVGRenderer.dropShadow(sliderX + dragAnim - 6F, sliderY - 4F, 12F, 12F, 6F, 10F, 0F, ColorUtility.applyOpacity(0x000000, 0.12F));
-            NVGRenderer.circle(sliderX + dragAnim, sliderY + sliderHeight / 2F, 6F, 0xFFFFFFFF);
+            Draw.softShadow(draw, sliderX + dragAnim - 6F, sliderY - 4F, 12F, 12F, 6F, 10F, 0F, ColorUtility.applyOpacity(0x000000, 0.12F));
+            Draw.circle(draw, sliderX + dragAnim, sliderY + sliderHeight / 2F, 6F, 0xFFFFFFFF);
         } else {
             final int handleColor = -1;
-            NVGRenderer.roundedRectGradient(sliderX + dragAnim - 1, sliderY - 1.3f, 2, 5, 1, handleColor, ColorUtility.darker(handleColor, 0.1F), 90);
+            Draw.gradient(draw, sliderX + dragAnim - 1, sliderY - 1.3f, 2, 5, 1, handleColor, ColorUtility.darker(handleColor, 0.1F), 90);
         }
 
         final Number value = getProperty().getValue();
@@ -94,9 +95,9 @@ public final class NumberPropertyComponent extends PropertyPanel<NumberProperty>
         }
 
         if (PropertyPanel.isJelloStyle()) {
-            font.drawString(valueString, sliderX - 10F - font.getStringWidth(valueString, 7F), y + 12.5F, 7F, 0xFF9A9A9A);
+            Text.draw(draw, font, valueString, sliderX - 10F - Text.width(font, valueString, 7F), y + 12.5F, 7F, 0xFF9A9A9A);
         } else {
-            font.drawString(valueString, sliderX + dragAnim - (font.getStringWidth(valueString, 5.5F) / 2), y + 22f, 5.5F, getValueColor());
+            Text.draw(draw, font, valueString, sliderX + dragAnim - (Text.width(font, valueString, 5.5F) / 2), y + 22f, 5.5F, getValueColor());
         }
     }
 

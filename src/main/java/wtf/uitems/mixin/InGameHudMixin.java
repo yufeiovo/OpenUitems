@@ -1,6 +1,5 @@
 package wtf.uitems.mixin;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.render.RenderTickCounter;
@@ -32,10 +31,10 @@ import wtf.uitems.client.feature.module.impl.visual.StreamerModeModule;
 import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
 import wtf.uitems.client.feature.module.repository.ModuleRepository;
 import wtf.uitems.client.renderer.MinecraftRenderer;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
 import wtf.uitems.client.renderer.overlay.ClientInGameOverlay;
-import wtf.uitems.client.renderer.shader.ShaderFramebuffer;
-import wtf.uitems.client.verify.VerifyManager;
 import wtf.uitems.client.screen.click.AbstractClickGui;
+import wtf.uitems.client.verify.VerifyManager;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.SidebarEntry;
 import wtf.uitems.client.socket.ClientSocket;
@@ -76,32 +75,13 @@ public abstract class InGameHudMixin {
     )
     private void render(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
         final HUDModule overlayModule = OpalClient.getInstance().getModuleRepository().getModule(HUDModule.class);
-        final boolean clickGuiOpen = mc.currentScreen instanceof AbstractClickGui;
-        if (!overlayModule.hasOverlayContent() && !clickGuiOpen) {
-            MinecraftRenderer.render();
-            return;
+        if (overlayModule.hasOverlayContent() || mc.currentScreen instanceof AbstractClickGui) {
+            ImGuiManager.capture();
+            final GameRendererAccessor gameRenderer = (GameRendererAccessor) mc.gameRenderer;
+            gameRenderer.getGuiRenderer().render(gameRenderer.getFogRenderer().getFogBuffer(FogRenderer.FogType.NONE));
+            gameRenderer.getGuiState().clear();
         }
-
-        // rendering previous draws to fix layering
-        // TOO MANY BUGS, breaks blur with vignette, causes shit to render over mc guis, etc
-        // we are probably gonna have to find a way to mixin to their rendering :(
-//        final GameRendererAccessor gameRenderer = (GameRendererAccessor) mc.gameRenderer;
-//        final GuiRenderer guiRenderer = gameRenderer.getGuiRenderer();
-//        final FogRenderer fogRenderer = gameRenderer.getFogRenderer();
-//        guiRenderer.render(fogRenderer.getFogBuffer(FogRenderer.FogType.NONE));
-        ClientInGameOverlay.applyPostProcessing(context, tickCounter.getTickProgress(false));
-
-        ((GameRendererAccessor) mc.gameRenderer).getGuiRenderer().render(((GameRendererAccessor) mc.gameRenderer).getFogRenderer().getFogBuffer(FogRenderer.FogType.NONE));
-        ((GameRendererAccessor) mc.gameRenderer).getGuiState().clear();
-
         ClientInGameOverlay.render(tickCounter.getTickProgress(false), context);
-
-        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-                ShaderFramebuffer.getGlowFramebuffer().getColorAttachment(),
-                0,
-                ShaderFramebuffer.getGlowFramebuffer().getDepthAttachment(),
-                1
-        );
         MinecraftRenderer.render();
     }
 

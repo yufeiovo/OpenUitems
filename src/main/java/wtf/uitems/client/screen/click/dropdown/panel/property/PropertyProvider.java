@@ -1,5 +1,6 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.utility.KeyInput;
 import wtf.uitems.client.feature.module.property.IPropertyListProvider;
@@ -68,7 +69,7 @@ public final class PropertyProvider extends OpalPanelComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
         if (this.isClosed()) return;
 
         float extraHeight = 0;
@@ -91,7 +92,7 @@ public final class PropertyProvider extends OpalPanelComponent {
 
             propertyPanel.lastProperty = lastPropertyListProvider != null && lastPropertyListProvider.getAsBoolean() && i == lastVisibleIndex;
 
-            propertyPanel.render(context, mouseX, mouseY, delta);
+            propertyPanel.render(draw, context, mouseX, mouseY, delta);
 
             extraHeight += propertyPanel.getHeight();
         }

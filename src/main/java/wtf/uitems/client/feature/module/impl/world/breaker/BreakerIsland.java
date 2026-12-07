@@ -1,13 +1,14 @@
 package wtf.uitems.client.feature.module.impl.world.breaker;
 
+import imgui.ImDrawList;
 import net.minecraft.block.Block;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.impl.visual.overlay.impl.dynamicisland.DynamicIslandElement;
 import wtf.uitems.client.feature.module.impl.visual.overlay.impl.dynamicisland.IslandTrigger;
 import wtf.uitems.client.renderer.MinecraftRenderer;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.duck.ClientPlayerInteractionManagerAccess;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.animation.Animation;
@@ -26,13 +27,7 @@ public final class BreakerIsland implements IslandTrigger {
     private Animation breakProgressAnimation;
 
     @Override
-    public void renderIsland(DrawContext context, float posX, float posY, float width, float height, float progress) {
-        final NVGTextRenderer titleFont = FontRepository.getFont("productsans-bold");
-        final NVGTextRenderer footerFont = FontRepository.getFont("productsans-medium");
-
-        final float titleTextSize = 8;
-        final float secondaryTextSize = 6;
-
+    public void renderIsland(ImDrawList draw, DrawContext context, float posX, float posY, float width, float height, float progress) {
         if (parent.getCurrentTarget() == null) {
             DynamicIslandElement.removeTrigger(this);
             return;
@@ -42,10 +37,7 @@ public final class BreakerIsland implements IslandTrigger {
 
         final int color = ColorUtility.applyOpacity(block.getDefaultMapColor().color, 255);
 
-        final float prevGlobalAlpha = NVGRenderer.globalAlpha;
-        NVGRenderer.globalAlpha(1);
-        NVGRenderer.roundedRect(posX + 5.5f, posY + 4f, 17, 17, 8.25f, ColorUtility.applyOpacity(color, 120));
-        NVGRenderer.globalAlpha(prevGlobalAlpha);
+        Draw.rounded(draw, posX + 5.5f, posY + 4f, 17, 17, 8.25f, ColorUtility.applyOpacity(color, 120));
 
         MinecraftRenderer.addToQueue(() -> {
             context.getMatrices().pushMatrix();
@@ -55,7 +47,7 @@ public final class BreakerIsland implements IslandTrigger {
             context.getMatrices().popMatrix();
         });
 
-        NVGRenderer.roundedRect(posX + 28, posY + 11.5f, 85, 2.5f, 1.5f, ColorUtility.darker(color, 0.55f));
+        Draw.rounded(draw, posX + 28, posY + 11.5f, 85, 2.5f, 1.5f, ColorUtility.darker(color, 0.55f));
 
         final ClientPlayerInteractionManagerAccess access = (ClientPlayerInteractionManagerAccess) mc.interactionManager;
         final float breakProgress = access.opal$currentBreakingProgress();
@@ -68,10 +60,10 @@ public final class BreakerIsland implements IslandTrigger {
             this.breakProgressAnimation.run(scaledWidth);
         }
         if (breakProgress > 0) {
-            NVGRenderer.roundedRectGradient(posX + 28, posY + 11.5f, this.breakProgressAnimation.getValue(), 2.5f, 1.25f, ColorUtility.darker(color, 0.4f), color, 0);
+            Draw.gradient(draw, posX + 28, posY + 11.5f, this.breakProgressAnimation.getValue(), 2.5f, 1.25f, ColorUtility.darker(color, 0.4f), color, 0);
         }
 
-        titleFont.drawString((int) (breakProgress * 100) + "%", posX + 28 + 85 + 6, posY + 15, 7, -1);
+        Text.draw(draw, Font.PRODUCT_SANS_BOLD, (int) (breakProgress * 100) + "%", posX + 28 + 85 + 6, posY + 15, 7, -1);
     }
 
     public void onDisable() {

@@ -1,11 +1,13 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay.impl.dynamicisland;
 
 import com.google.common.collect.Lists;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
 import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
 import wtf.uitems.client.feature.module.impl.visual.overlay.impl.dynamicisland.preset.DefaultIsland;
-import wtf.uitems.client.renderer.NVGRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
 import wtf.uitems.event.EventDispatcher;
 import wtf.uitems.event.impl.client.ModuleToggleEvent;
 import wtf.uitems.event.subscriber.IEventSubscriber;
@@ -32,7 +34,7 @@ public final class DynamicIslandElement implements IOverlayElement, IEventSubscr
     private boolean positioned;
 
     @Override
-    public void render(DrawContext context, float delta, boolean isBloom) {
+    public void render(ImDrawList draw, DrawContext context, float delta) {
         if (SORTING_DIRTY) {
             this.sort();
         }
@@ -59,19 +61,21 @@ public final class DynamicIslandElement implements IOverlayElement, IEventSubscr
 
         final float progress = Math.min(1, this.heightAnimation.getProgress());
 
-        final Runnable render = () -> trigger.renderIsland(context, animatedX, animatedY, animatedWidth, animatedHeight, progress);
-
+        final long glow = Effects.beginBloom(draw);
         if (custom) {
-            render.run();
+            trigger.renderIsland(draw, context, animatedX, animatedY, animatedWidth, animatedHeight, progress);
         } else {
-            this.renderIslandBackground(animatedX, animatedY, animatedWidth, animatedHeight);
+            this.renderIslandBackground(draw, animatedX, animatedY, animatedWidth, animatedHeight);
 
+            final int mark = Draw.mark(draw);
+            Draw.clip(draw, animatedX, animatedY, animatedWidth, animatedHeight);
+            trigger.renderIsland(draw, context, animatedX, animatedY, animatedWidth, animatedHeight, progress);
+            Draw.unclip(draw);
             if (!(trigger instanceof DefaultIsland)) {
-                NVGRenderer.globalAlpha(progress);
+                Draw.fade(draw, mark, progress);
             }
-            NVGRenderer.scissor(animatedX, animatedY, animatedWidth, animatedHeight, render);
-            NVGRenderer.globalAlpha(1);
         }
+        Effects.endBloom(draw, glow);
     }
 
     @Override
@@ -128,12 +132,10 @@ public final class DynamicIslandElement implements IOverlayElement, IEventSubscr
         this.heightAnimation.run(height);
     }
 
-    public void renderIslandBackground(float x, float y, float width, float height) {
+    public void renderIslandBackground(ImDrawList draw, float x, float y, float width, float height) {
         final float innerWidth = Math.max(0F, width - 2F);
         final float innerHeight = Math.max(0F, height - 2F);
-        NVGRenderer.roundedRect(x + 1, y + 1, innerWidth, innerHeight, 13, NVGRenderer.BLUR_PAINT, module.getBlurSampleOpacity());
-        NVGRenderer.roundedRect(x + 1, y + 1, innerWidth, innerHeight, 13, module.getBlurBackgroundColor());
-        module.renderBlurTextureOverlay(x + 1, y + 1, innerWidth, innerHeight, 13);
+        module.panel(draw, x + 1, y + 1, innerWidth, innerHeight, 13);
     }
 
     private final Animation xAnimation = new Animation(Easing.DYNAMIC_ISLAND, 250);
@@ -179,10 +181,5 @@ public final class DynamicIslandElement implements IOverlayElement, IEventSubscr
             }
         }
         return ACTIVE_TRIGGERS.getFirst();
-    }
-
-    @Override
-    public boolean isBloom() {
-        return true;
     }
 }

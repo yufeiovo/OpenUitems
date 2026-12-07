@@ -1,11 +1,12 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property.impl;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.property.impl.number.BoundedNumberProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyPanel;
 import wtf.uitems.utility.misc.HoverUtility;
 import wtf.uitems.utility.misc.math.MathUtility;
@@ -27,15 +28,15 @@ public final class BoundedNumberPropertyComponent extends PropertyPanel<BoundedN
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
         setHeight(PropertyPanel.isJelloStyle() ? JELLO_ROW_HEIGHT : 26);
 
-        super.render(context, mouseX, mouseY, delta);
+        super.render(draw, context, mouseX, mouseY, delta);
 
         final BoundedNumberProperty property = getProperty();
-        final NVGTextRenderer font = FontRepository.getFont("productsans-medium");
+        final Font font = Font.PRODUCT_SANS_MEDIUM;
 
-        font.drawString(property.getName(), x + (PropertyPanel.isJelloStyle() ? 0F : 5F), y + (PropertyPanel.isJelloStyle() ? 12.5F : 8.5F), PropertyPanel.isJelloStyle() ? 9F : 7F, getTitleColor());
+        Text.draw(draw, font, property.getName(), x + (PropertyPanel.isJelloStyle() ? 0F : 5F), y + (PropertyPanel.isJelloStyle() ? 12.5F : 8.5F), PropertyPanel.isJelloStyle() ? 9F : 7F, getTitleColor());
 
         final Pair<Double, Double> values = property.getValue();
         final Double lowValue = values.first;
@@ -51,15 +52,11 @@ public final class BoundedNumberPropertyComponent extends PropertyPanel<BoundedN
 
         if (mouseX != -1) {
             final double newValue = MathUtility.interpolate(property.getMinValue(), property.getMaxValue(), percent);
-            if (draggingLow) {
-                if (newValue <= highValue) {
-                    property.setValue(Pair.of(newValue, highValue));
-                }
+            if (draggingLow && newValue <= highValue) {
+                property.setValue(Pair.of(newValue, highValue));
             }
-            if (draggingHigh) {
-                if (newValue >= lowValue) {
-                    property.setValue(Pair.of(lowValue, newValue));
-                }
+            if (draggingHigh && newValue >= lowValue) {
+                property.setValue(Pair.of(lowValue, newValue));
             }
         }
 
@@ -88,28 +85,30 @@ public final class BoundedNumberPropertyComponent extends PropertyPanel<BoundedN
             this.draggingHighAnimation.run((float) highDestination);
         }
 
-        NVGRenderer.roundedRect(sliderX, sliderY, sliderWidth, sliderHeight, sliderHeight / 2f, PropertyPanel.isJelloStyle() ? 0xFFD8E7FB : getTrackColor());
+        Draw.rounded(draw, sliderX, sliderY, sliderWidth, sliderHeight, sliderHeight / 2f, PropertyPanel.isJelloStyle() ? 0xFFD8E7FB : getTrackColor());
 
         final float lowAnim = draggingLowAnimation.getValue();
         final float highAnim = draggingHighAnimation.getValue();
         if (highAnim > lowAnim) {
             if (PropertyPanel.isJelloStyle()) {
-                NVGRenderer.roundedRect(sliderX + lowAnim, sliderY, highAnim - lowAnim, sliderHeight, sliderHeight / 2f, 0xFF4DA1FF);
+                Draw.rounded(draw, sliderX + lowAnim, sliderY, highAnim - lowAnim, sliderHeight, sliderHeight / 2f, 0xFF4DA1FF);
             } else {
                 final int color = getAccentColor();
-                NVGRenderer.roundedRectGradient(sliderX + lowAnim, sliderY, highAnim - lowAnim, sliderHeight, sliderHeight / 2f, color, ColorUtility.darker(color, 0.5F), 90);
+                Draw.gradient(draw, sliderX + lowAnim, sliderY, highAnim - lowAnim, sliderHeight, sliderHeight / 2f, color, ColorUtility.darker(color, 0.5F), 90);
             }
         }
 
         if (PropertyPanel.isJelloStyle()) {
-            NVGRenderer.dropShadow(sliderX + lowAnim - 6F, sliderY - 4F, 12F, 12F, 6F, 10F, 0F, ColorUtility.applyOpacity(0x000000, 0.12F));
-            NVGRenderer.dropShadow(sliderX + highAnim - 6F, sliderY - 4F, 12F, 12F, 6F, 10F, 0F, ColorUtility.applyOpacity(0x000000, 0.12F));
-            NVGRenderer.circle(sliderX + lowAnim, sliderY + sliderHeight / 2F, 6F, 0xFFFFFFFF);
-            NVGRenderer.circle(sliderX + highAnim, sliderY + sliderHeight / 2F, 6F, 0xFFFFFFFF);
+            final int shadow = ColorUtility.applyOpacity(0x000000, 0.12F);
+            Draw.softShadow(draw, sliderX + lowAnim - 6F, sliderY - 4F, 12F, 12F, 6F, 10F, 0F, shadow);
+            Draw.softShadow(draw, sliderX + highAnim - 6F, sliderY - 4F, 12F, 12F, 6F, 10F, 0F, shadow);
+            Draw.circle(draw, sliderX + lowAnim, sliderY + sliderHeight / 2F, 6F, 0xFFFFFFFF);
+            Draw.circle(draw, sliderX + highAnim, sliderY + sliderHeight / 2F, 6F, 0xFFFFFFFF);
         } else {
             final int handleColor = -1;
-            NVGRenderer.roundedRectGradient(sliderX + lowAnim - 1, sliderY - 1.3f, 2, 5, 1, handleColor, ColorUtility.darker(handleColor, 0.1F), 90);
-            NVGRenderer.roundedRectGradient(sliderX + highAnim - 1, sliderY - 1.3f, 2, 5, 1, handleColor, ColorUtility.darker(handleColor, 0.1F), 90);
+            final int handleShade = ColorUtility.darker(handleColor, 0.1F);
+            Draw.gradient(draw, sliderX + lowAnim - 1, sliderY - 1.3f, 2, 5, 1, handleColor, handleShade, 90);
+            Draw.gradient(draw, sliderX + highAnim - 1, sliderY - 1.3f, 2, 5, 1, handleColor, handleShade, 90);
         }
 
         String lowValueString;
@@ -132,10 +131,10 @@ public final class BoundedNumberPropertyComponent extends PropertyPanel<BoundedN
 
         if (PropertyPanel.isJelloStyle()) {
             final String valueText = lowValueString + " - " + highValueString;
-            font.drawString(valueText, sliderX - 10F - font.getStringWidth(valueText, 7F), y + 12.5F, 7F, 0xFF9A9A9A);
+            Text.draw(draw, font, valueText, sliderX - 10F - Text.width(font, valueText, 7F), y + 12.5F, 7F, 0xFF9A9A9A);
         } else {
-            font.drawString(lowValueString, sliderX + lowAnim - (font.getStringWidth(lowValueString, 5.5F) / 2), y + 22f, 5.5F, getValueColor());
-            font.drawString(highValueString, sliderX + highAnim - (font.getStringWidth(highValueString, 5.5F) / 2), y + 22f, 5.5F, getValueColor());
+            Text.draw(draw, font, lowValueString, sliderX + lowAnim - (Text.width(font, lowValueString, 5.5F) / 2), y + 22f, 5.5F, getValueColor());
+            Text.draw(draw, font, highValueString, sliderX + highAnim - (Text.width(font, highValueString, 5.5F) / 2), y + 22f, 5.5F, getValueColor());
         }
     }
 

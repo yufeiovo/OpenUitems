@@ -1,5 +1,6 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property.impl;
 
+import imgui.ImDrawList;
 import net.minecraft.client.font.TextHandler;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.utility.KeyInput;
@@ -9,9 +10,9 @@ import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 import wtf.uitems.client.feature.module.property.impl.StringProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.DropdownClickGUI;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyPanel;
 import wtf.uitems.utility.misc.HoverUtility;
@@ -21,6 +22,8 @@ import static wtf.uitems.client.Constants.mc;
 
 public final class StringPropertyComponent extends PropertyPanel<StringProperty> {
 
+    private static final Font FONT = Font.PRODUCT_SANS_MEDIUM;
+
     private boolean focused;
     private int selectionStart, selectionEnd;
 
@@ -29,35 +32,33 @@ public final class StringPropertyComponent extends PropertyPanel<StringProperty>
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
         setHeight(26);
 
-        super.render(context, mouseX, mouseY, delta);
+        super.render(draw, context, mouseX, mouseY, delta);
 
         final StringProperty property = getProperty();
-        final NVGTextRenderer font = FontRepository.getFont("productsans-medium");
 
-        font.drawString(property.getName(), x + 5, y + 8.5F, 7, getTitleColor());
+        Text.draw(draw, FONT, property.getName(), x + 5, y + 8.5F, 7, getTitleColor());
 
-        if (PropertyPanel.modernStyle) {
-        } else if (PropertyPanel.isJelloStyle()) {
-            NVGRenderer.roundedRectOutline(x + 5, y + 13, width - 10, 10, 2.5F, 1F, getFieldOutlineColor());
-            NVGRenderer.roundedRect(x + 5, y + 13, width - 10, 10, 2.5F, getFieldBackgroundColor());
-        } else {
-            NVGRenderer.roundedRectOutline(x + 5, y + 13, width - 10, 10, 2.5F, 1.5F, 0xff505050);
-            NVGRenderer.roundedRect(x + 5, y + 13, width - 10, 10, 2.5F, 0xff191919);
+        if (PropertyPanel.isJelloStyle() && !PropertyPanel.modernStyle) {
+            Draw.outline(draw, x + 5, y + 13, width - 10, 10, 2.5F, 1F, getFieldOutlineColor());
+            Draw.rounded(draw, x + 5, y + 13, width - 10, 10, 2.5F, getFieldBackgroundColor());
+        } else if (!PropertyPanel.modernStyle) {
+            Draw.outline(draw, x + 5, y + 13, width - 10, 10, 2.5F, 1.5F, 0xff505050);
+            Draw.rounded(draw, x + 5, y + 13, width - 10, 10, 2.5F, 0xff191919);
         }
 
         if (!property.getValue().isEmpty()) {
             final String selectedText = getSelectedText(property.getValue());
             if (!selectedText.isEmpty() && focused) {
-                NVGRenderer.rect(x + 7, y + 20 - 5.5F, font.getStringWidth(selectedText, 7), 7, PropertyPanel.isJelloStyle() ? 0x262E86FF : 0xff245292);
+                Draw.rect(draw, x + 7, y + 20 - 5.5F, Text.width(FONT, selectedText, 7), 7, PropertyPanel.isJelloStyle() ? 0x262E86FF : 0xff245292);
             }
 
-            font.drawString(property.getValue(), x + 7, y + 20, 7, PropertyPanel.isJelloStyle() ? 0xFF787878 : ColorUtility.MUTED_COLOR);
+            Text.draw(draw, FONT, property.getValue(), x + 7, y + 20, 7, PropertyPanel.isJelloStyle() ? 0xFF787878 : ColorUtility.MUTED_COLOR);
 
             if (focused && selectedText.isEmpty() && mc.player.age % 20 > 8) {
-                NVGRenderer.rect(x + 7.5F + font.getStringWidth(property.getValue().substring(0, selectionStart), 7), y + 20 - 5.5F, 0.5F, 7, PropertyPanel.isJelloStyle() ? 0xFF5F5F5F : -1);
+                Draw.rect(draw, x + 7.5F + Text.width(FONT, property.getValue().substring(0, selectionStart), 7), y + 20 - 5.5F, 0.5F, 7, PropertyPanel.isJelloStyle() ? 0xFF5F5F5F : -1);
             }
         }
     }
@@ -80,9 +81,7 @@ public final class StringPropertyComponent extends PropertyPanel<StringProperty>
 
             int index;
             for (index = 0; index < getProperty().getValue().length(); index++) {
-                final NVGTextRenderer font = FontRepository.getFont("productsans-medium");
-
-                final float charWidth = font.getStringWidth(String.valueOf(getProperty().getValue().charAt(index)), 7);
+                final float charWidth = Text.width(FONT, String.valueOf(getProperty().getValue().charAt(index)), 7);
                 if (relativeX < cursorX + charWidth / 2) {
                     break;
                 }

@@ -1,10 +1,11 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay.impl.dynamicisland.preset;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
 import wtf.uitems.client.feature.module.impl.visual.overlay.impl.dynamicisland.IslandTrigger;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -14,11 +15,8 @@ import java.util.stream.Collectors;
 import static wtf.uitems.client.Constants.mc;
 
 public class TabListIsland implements IslandTrigger {
-    private static final NVGTextRenderer FONT = FontRepository.getFont("Mifont");
-    private static final NVGTextRenderer ICON_FONT = FontRepository.getFont("materialicons-regular");
-    
-    private float width = 150;
-    private float height = 28;
+    private static final Font FONT = Font.MIFONT;
+    private static final Font ICON_FONT = Font.MATERIAL_ICONS;
 
     @Override
     public boolean isIslandVisible() {
@@ -26,7 +24,7 @@ public class TabListIsland implements IslandTrigger {
     }
 
     @Override
-    public void renderIsland(DrawContext context, float posX, float posY, float width, float height, float progress) {
+    public void renderIsland(ImDrawList draw, DrawContext context, float posX, float posY, float width, float height, float progress) {
         if (mc.getNetworkHandler() == null) return;
 
         Collection<PlayerListEntry> players = mc.getNetworkHandler().getPlayerList();
@@ -38,8 +36,8 @@ public class TabListIsland implements IslandTrigger {
         float y = posY + 8;
         
         // Render Title
-        ICON_FONT.drawString("\ue7ef", x, y + 10, 10, -1);
-        FONT.drawString("Players Online: " + players.size(), x + 15, y + 8, 8, -1);
+        Text.draw(draw, ICON_FONT, "\ue7ef", x, y + 10, 10, -1);
+        Text.draw(draw, FONT, "Players Online: " + players.size(), x + 15, y + 8, 8, -1);
 
         y += 18;
 
@@ -70,11 +68,8 @@ public class TabListIsland implements IslandTrigger {
                 renderName = name + " (" + displayName + ")";
             }
 
-            FONT.drawString(renderName, x, y + 8, 7, -1);
-            
-            String pingStr = ping + "ms";
-            float pingWidth = FONT.getStringWidth(pingStr, 6);
-            FONT.drawString(pingStr, posX + width - 10 - pingWidth, y + 8, 6, pingColor);
+            Text.draw(draw, FONT, renderName, x, y + 8, 7, -1);
+            Text.draw(draw, FONT, ping + "ms", posX + width - 10, y + 8, 6, pingColor, Text.RIGHT | Text.BASELINE);
             
             y += itemHeight;
         }

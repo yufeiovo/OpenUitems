@@ -1,12 +1,15 @@
 package wtf.uitems.client.screen.click.dropdown.panel;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.impl.visual.ClickGUIModule;
 import wtf.uitems.utility.KeyInput;
 import wtf.uitems.client.OpalClient;
 import wtf.uitems.client.feature.module.ModuleCategory;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.component.OpalPanelComponent;
 import wtf.uitems.utility.misc.HoverUtility;
 import wtf.uitems.utility.render.ColorUtility;
@@ -40,7 +43,7 @@ public final class CategoryPanel extends OpalPanelComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
         openAnimation.run(closing ? 0 : 1);
 
         if (lastPanel && openAnimation.isFinished() && closing) {
@@ -49,36 +52,38 @@ public final class CategoryPanel extends OpalPanelComponent {
             return;
         }
 
-        final float[] currentY = {y + height};
+        float currentY = y + height;
         final float totalHeight = getTotalHeight();
 
         final float openAnimationValue = openAnimation.getValue();
         final float scissorHeight = Math.min(mc.getWindow().getScaledHeight() - y, totalHeight * openAnimationValue);
         final float scrollOffset = scroller.getAnimation().getValue();
 
-        NVGRenderer.globalAlpha(openAnimationValue);
-        NVGRenderer.scissor(x, y, width, scissorHeight, () -> {
-            NVGRenderer.roundedRectVarying(x, y + scrollOffset, width, height, 5, 5, 0, 0, NVGRenderer.BLUR_PAINT);
-            NVGRenderer.roundedRectVarying(x, y + scrollOffset, width, height, 5, 5, 0, 0, ColorUtility.applyOpacity(0xff0f0f0f, 0.85F));
-            FontRepository.getFont("productsans-bold").drawString(category.getName(), x + 5, y + scrollOffset + 13, 9, -1);
-            FontRepository.getFont("materialicons-outlined").drawString(category.getIcon(), x + width - 15.5F, y + scrollOffset + 15, 10, -1);
+        final int mark = Draw.mark(draw);
+        Draw.clip(draw, x, y, width, scissorHeight);
+        Effects.blur(draw, x, y + scrollOffset, x + width, y + scrollOffset + height, 5, TOP, 1);
+        Draw.rounded(draw, x, y + scrollOffset, width, height, 5, 5, 0, 0, ColorUtility.applyOpacity(0xff0f0f0f, 0.85F));
+        Text.draw(draw, Font.PRODUCT_SANS_BOLD, category.getName(), x + 5, y + scrollOffset + 13, 9, -1);
+        Text.draw(draw, Font.MATERIAL_ICONS_OUTLINED, category.getIcon(), x + width - 15.5F, y + scrollOffset + 15, 10, -1);
 
-            for (int i = 0; i < modulePanelList.size(); i++) {
-                final ModulePanel panel = modulePanelList.get(i);
-                float panelHeight = this.height + (panel.getExpandAnimation().getValue() * panel.getAddedHeight());
+        for (int i = 0; i < modulePanelList.size(); i++) {
+            final ModulePanel panel = modulePanelList.get(i);
+            final float panelHeight = this.height + (panel.getExpandAnimation().getValue() * panel.getAddedHeight());
 
-                panel.setDimensions(x, currentY[0] + scrollOffset, width, panelHeight);
-                panel.setLastModule(i == modulePanelList.size() - 1);
+            panel.setDimensions(x, currentY + scrollOffset, width, panelHeight);
+            panel.setLastModule(i == modulePanelList.size() - 1);
 
-                panel.render(context, mouseX, mouseY, delta);
+            panel.render(draw, context, mouseX, mouseY, delta);
 
-                currentY[0] += panelHeight;
-            }
-        });
-        NVGRenderer.globalAlpha(1);
+            currentY += panelHeight;
+        }
+        Draw.unclip(draw);
+        Draw.fade(draw, mark, openAnimationValue);
 
         scroller.onScroll(getMaxOffset(totalHeight));
     }
+
+    private static final int TOP = Draw.roundingFlags(true, true, false, false);
 
     @Override
     public void mouseClicked(double mouseX, double mouseY, int button) {

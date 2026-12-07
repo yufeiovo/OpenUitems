@@ -1,9 +1,10 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.property.Property;
-import wtf.uitems.client.renderer.NVGRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
 import wtf.uitems.client.screen.click.dropdown.component.OpalPanelComponent;
 import wtf.uitems.utility.render.ColorUtility;
 import static wtf.uitems.client.Constants.mc;
@@ -24,9 +25,8 @@ public abstract class PropertyPanel<T extends Property<?>> extends OpalPanelComp
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        final boolean isBloom = mouseX == -1 && mouseY == -1;
-        if (isBloom) return;
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
+        if (mouseX == -1 && mouseY == -1) return;
         if (!lastProperty && style != Style.JELLO) {
             final Pair<Integer, Integer> themeColors = ColorUtility.getClientTheme();
             final long tod = mc.world != null ? mc.world.getTimeOfDay() : 0L;
@@ -34,7 +34,7 @@ public abstract class PropertyPanel<T extends Property<?>> extends OpalPanelComp
             final float alpha = isNight ? 0.12F : 0.24F;
             final int c1 = ColorUtility.applyOpacity(themeColors.first, alpha);
             final int c2 = ColorUtility.applyOpacity(themeColors.second, alpha);
-            NVGRenderer.rectGradient(x + 2, y + height - 1, width - 4, 1, c1, c2, 0);
+            Draw.gradient(draw, x + 2, y + height - 1, width - 4, 1, 0, c1, c2, 0);
         }
     }
 

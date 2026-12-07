@@ -1,7 +1,8 @@
 package wtf.uitems.client.renderer.component;
 
 import com.ibm.icu.impl.Pair;
-import wtf.uitems.client.renderer.NVGRenderer;
+import imgui.ImDrawList;
+import wtf.uitems.client.renderer.imgui.Draw;
 import wtf.uitems.utility.misc.HoverUtility;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.ScreenPosition;
@@ -28,28 +29,28 @@ public final class ToggleSwitchComponent extends ScreenPosition {
         this.toggleAnimation = null;
     }
 
-    public void render(final float x, final float y, final float scale) {
+    public void render(final ImDrawList draw, final float x, final float y, final float scale) {
         this.x = x;
         this.y = y;
 
         this.width = 20;
         this.height = 10;
 
-        NVGRenderer.scale(scale, x, y, width, height, () -> {
-            final float destination = this.stateSupplier.getAsBoolean() ? 1.0F : 0.0F;
-            if (this.toggleAnimation == null) {
-                this.toggleAnimation = new Animation(Easing.DECELERATE, 150);
-                this.toggleAnimation.setValue(destination);
-            } else {
-                this.toggleAnimation.run(destination);
-            }
+        final float destination = this.stateSupplier.getAsBoolean() ? 1.0F : 0.0F;
+        if (this.toggleAnimation == null) {
+            this.toggleAnimation = new Animation(Easing.DECELERATE, 150);
+            this.toggleAnimation.setValue(destination);
+        } else {
+            this.toggleAnimation.run(destination);
+        }
 
-            final int color1 = ColorUtility.interpolateColors(boxColors.second, boxColors.first, this.toggleAnimation.getValue());
-            final int color2 = ColorUtility.darker(color1, 0.4F);
+        final int color1 = ColorUtility.interpolateColors(boxColors.second, boxColors.first, this.toggleAnimation.getValue());
+        final int color2 = ColorUtility.darker(color1, 0.4F);
 
-            NVGRenderer.roundedRectGradient(x, y, width, height, height / 2, color1, color2, 90);
-            NVGRenderer.roundedRectGradient(x + 1 + (this.toggleAnimation.getValue() * 9.5F), y + 1f, height - 2f, height - 2f, (height - 2f) / 2, -1, ColorUtility.darker(-1, 0.1F), 90);
-        });
+        final int mark = Draw.mark(draw);
+        Draw.gradient(draw, x, y, width, height, height / 2, color1, color2, 90);
+        Draw.gradient(draw, x + 1 + (this.toggleAnimation.getValue() * 9.5F), y + 1f, height - 2f, height - 2f, (height - 2f) / 2, -1, ColorUtility.darker(-1, 0.1F), 90);
+        Draw.zoom(draw, mark, x + width / 2, y + height / 2, scale);
     }
 
     public void setBoxColors(final Pair<Integer, Integer> boxColors) {

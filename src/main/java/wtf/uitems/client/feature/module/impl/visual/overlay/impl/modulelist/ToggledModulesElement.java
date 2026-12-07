@@ -1,12 +1,16 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay.impl.modulelist;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.OpalClient;
 import wtf.uitems.client.feature.module.Module;
-import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
 import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
-import wtf.uitems.client.renderer.NVGRenderer;
+import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
+import wtf.uitems.client.renderer.imgui.Colors;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Natives;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
@@ -16,7 +20,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
-import static org.lwjgl.nanovg.NanoVG.*;
 import static wtf.uitems.client.Constants.mc;
 
 public final class ToggledModulesElement implements IOverlayElement {
@@ -68,16 +71,7 @@ public final class ToggledModulesElement implements IOverlayElement {
     }
 
     @Override
-    public void render(DrawContext context, float delta, boolean isBloom) {
-        this.renderPass(context, isBloom);
-    }
-
-    @Override
-    public void renderBlur(DrawContext context, float delta) {
-//        this.renderPass(true);
-    }
-
-    private void renderPass(final DrawContext context, final boolean isBloom) {
+    public void render(final ImDrawList draw, final DrawContext context, final float delta) {
         if (this.sortingDirty) {
             this.sort();
         }
@@ -90,20 +84,21 @@ public final class ToggledModulesElement implements IOverlayElement {
         screenPosition.setWidth(maxWidth * this.settings.getScale());
         screenPosition.setHeight(this.getTotalHeight());
 
+        final int mark = Draw.mark(draw);
+        final long glow = Effects.beginBloom(draw);
         final int size = this.visibleList.size();
         for (int i = 0; i < size; i++) {
-            final ModuleElement element = this.visibleList.get(i);
-            final float previousWidth = i > 0 ? this.visibleList.get(i - 1).getWidth() + 6.5F : -1F;
-            final float nextWidth = i + 1 < size ? this.visibleList.get(i + 1).getWidth() + 6.5F : 0F;
-            element.render(context, i, isBloom, previousWidth, nextWidth);
+            this.visibleList.get(i).render(draw, context, i);
         }
+        Effects.endBloom(draw, glow);
+        Draw.zoom(draw, mark, screenPosition.getScaledX() + screenPosition.getWidth(), screenPosition.getScaledY(), this.settings.getScale());
 
-        if (!isBloom && this.settings.getBarMode().getValue() == ToggledSettings.BarMode.OUTLINE) {
-            renderOutlinePath();
+        if (this.settings.getBarMode().getValue() == ToggledSettings.BarMode.OUTLINE) {
+            renderOutlinePath(draw);
         }
     }
 
-    private void renderOutlinePath() {
+    private void renderOutlinePath(final ImDrawList draw) {
         final List<OutlineNode> outlineNodes = this.moduleList.stream()
                 .filter(ModuleElement::isOutlineVisible)
                 .map(element -> new OutlineNode(
@@ -135,61 +130,33 @@ public final class ToggledModulesElement implements IOverlayElement {
             return;
         }
 
-        final long vg = NVGRenderer.getContext();
-        NVGRenderer.applyColor(ColorUtility.applyOpacity(colors.first, 0.85F), NVGRenderer.NVG_COLOR_1);
-        NVGRenderer.applyColor(ColorUtility.applyOpacity(colors.second, 0.85F), NVGRenderer.NVG_COLOR_2);
-        nvgLinearGradient(
-                vg,
-                listLeft,
-                first.y,
-                listLeft + totalWidth,
-                first.y,
-                NVGRenderer.NVG_COLOR_1,
-                NVGRenderer.NVG_COLOR_2,
-                NVGRenderer.NVG_PAINT
-        );
+        Draw.clip(draw, listLeft - 2F, first.y - topInset - 2F, totalWidth + 4F, visibleOutlineHeight + 4F);
+        final int mark = Draw.mark(draw);
+        draw.pathClear();
+        for (int i = 0; i < outlineNodes.size(); i++) {
+            final OutlineNode current = outlineNodes.get(i);
+            final float x = current.x - horizontalInset + 0.5F;
+            final float y = current.y - topInset;
+            final float width = current.width + horizontalInset;
+            final float height = current.height + topInset + bottomInset;
+            final float bottomY = y + height - 1F;
+            final float nextWidth = i + 1 < outlineNodes.size() ? outlineNodes.get(i + 1).width : 0F;
+            final float exposedBottomWidth = i + 1 < outlineNodes.size()
+                    ? Math.max(0F, width - (nextWidth + horizontalInset))
+                    : width;
 
-        NVGRenderer.scissor(
-                listLeft - 2F,
-                first.y - topInset - 2F,
-                totalWidth + 4F,
-                visibleOutlineHeight + 4F,
-                () -> {
-                    nvgBeginPath(vg);
-                    nvgStrokePaint(vg, NVGRenderer.NVG_PAINT);
-                    nvgStrokeWidth(vg, 1F);
-                    nvgLineCap(vg, NVG_BUTT);
-                    nvgLineJoin(vg, NVG_ROUND);
-
-                    boolean started = false;
-                    for (int i = 0; i < outlineNodes.size(); i++) {
-                        final OutlineNode current = outlineNodes.get(i);
-                        final float x = current.x - horizontalInset + 0.5F;
-                        final float y = current.y - topInset;
-                        final float width = current.width + horizontalInset;
-                        final float height = current.height + topInset + bottomInset;
-                        final float bottomY = y + height - 1F;
-                        final float nextWidth = i + 1 < outlineNodes.size() ? outlineNodes.get(i + 1).width : 0F;
-                        final float exposedBottomWidth = i + 1 < outlineNodes.size()
-                                ? Math.max(0F, width - (nextWidth + horizontalInset))
-                                : width;
-
-                        if (!started) {
-                            nvgMoveTo(vg, x, y);
-                            started = true;
-                        }
-
-                        nvgLineTo(vg, x, bottomY);
-
-                        if (exposedBottomWidth > 0F) {
-                            nvgLineTo(vg, x + exposedBottomWidth, bottomY);
-                        }
-                    }
-
-                    nvgStroke(vg);
-                    nvgClosePath(vg);
-                }
-        );
+            if (i == 0) {
+                draw.pathLineTo(x, y);
+            }
+            draw.pathLineTo(x, bottomY);
+            if (exposedBottomWidth > 0F) {
+                draw.pathLineTo(x + exposedBottomWidth, bottomY);
+            }
+        }
+        draw.pathStroke(0xFFFFFFFF, 0, 1F);
+        Natives.gradient(draw, mark, listLeft, first.y, listLeft + totalWidth, first.y,
+                Colors.im(ColorUtility.applyOpacity(colors.first, 0.85F)), Colors.im(ColorUtility.applyOpacity(colors.second, 0.85F)));
+        Draw.unclip(draw);
     }
 
     private record OutlineNode(float x, float y, float width, float height) {
@@ -262,10 +229,5 @@ public final class ToggledModulesElement implements IOverlayElement {
     @Override
     public boolean isActive() {
         return !mc.getDebugHud().shouldShowDebugHud() && this.settings.isEnabled();
-    }
-
-    @Override
-    public boolean isBloom() {
-        return true;
     }
 }

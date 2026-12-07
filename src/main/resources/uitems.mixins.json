@@ -65,7 +65,6 @@
     "PlayerListEntryMixin",
     "PlayerListHudMixin",
     "PlayerMoveC2SPacketAccessor",
-    "PostEffectPassMixin",
     "RenderTickCounterDynamicMixin",
     "ScreenMixin",
     "TextVisitFactoryMixin",

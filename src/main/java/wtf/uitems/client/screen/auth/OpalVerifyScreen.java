@@ -1,18 +1,19 @@
 package wtf.uitems.client.screen.auth;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
-import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.nanovg.NanoVG;
 import wtf.uitems.client.ReleaseInfo;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Colors;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.verify.VerifyManager;
 import wtf.uitems.utility.data.SaveUtility;
 import wtf.uitems.utility.misc.math.MathUtility;
@@ -21,10 +22,16 @@ import wtf.uitems.utility.render.ColorUtility;
 import static wtf.uitems.client.Constants.mc;
 
 public final class OpalVerifyScreen extends Screen {
-    private static final NVGTextRenderer FONT = FontRepository.getFont("inter-regular");
-    private static final NVGTextRenderer BOLD_FONT = FontRepository.getFont("inter-bold");
-    private static final NVGTextRenderer MI_FONT = FontRepository.getFont("Mifont");
-    
+    private static final Font FONT = Font.INTER_REGULAR;
+    private static final Font BOLD_FONT = Font.INTER_BOLD;
+    private static final Font MI_FONT = Font.MIFONT;
+    private static final int CENTER_MIDDLE = Text.CENTER | Text.MIDDLE;
+    private static final int LEFT_MIDDLE = Text.LEFT | Text.MIDDLE;
+
+    private float uiScale = 1.0f;
+    private float pivotX;
+    private float pivotY;
+
     private static final int BG_COLOR = 0xEE111214;
     private static final int FIELD_BG = 0xFF1E1F22;
     
@@ -48,7 +55,7 @@ public final class OpalVerifyScreen extends Screen {
     private long connectStartAt = 0L;
     
     public OpalVerifyScreen() {
-        super(Text.of(ReleaseInfo.NAME + " Verification"));
+        super(net.minecraft.text.Text.of(ReleaseInfo.NAME + " Verification"));
     }
 
     @Override
@@ -120,15 +127,12 @@ public final class OpalVerifyScreen extends Screen {
         final int scaledMouseX = (int) (cx + (mouseX - cx) / uiScale);
         final int scaledMouseY = (int) (cy + (mouseY - cy) / uiScale);
 
-        final boolean frameStarted = NVGRenderer.beginFrame();
-        if (!frameStarted) {
-            NVGRenderer.endFrameAndReset(true);
-            if (!NVGRenderer.beginFrame()) return;
-        }
+        final ImDrawList draw = ImGuiManager.under();
+        if (draw == null) return;
+        this.uiScale = uiScale;
+        this.pivotX = cx;
+        this.pivotY = cy;
 
-        org.lwjgl.opengl.GL11.glDepthMask(false);
-        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
-        
         long now = System.currentTimeMillis();
         float dt = (now - lastTime) / 1000f;
         lastTime = now;
@@ -160,109 +164,100 @@ public final class OpalVerifyScreen extends Screen {
             panelHeightProgress = targetHeightProgress;
         }
 
-        try {
-            if (mc.world == null) {
-                NVGRenderer.rect(0, 0, windowWidth, windowHeight, 0xFF000000);
-                NVGRenderer.rect(0, 0, windowWidth, windowHeight, 0xFF101114);
-            }
-
-            NVGRenderer.scale(uiScale, 0, 0, windowWidth, windowHeight, () -> {
-                float baseWidth = 280;
-                float baseHeight = 350;
-                float extraHeight = 60 * panelHeightProgress;
-                float width = baseWidth;
-                float height = baseHeight + extraHeight;
-                
-                float x = (windowWidth - width) / 2f;
-                float y = (windowHeight - height) / 2f;
-
-                float alpha = animationProgress;
-                float animatedY = y + (1.0f - alpha) * 20;
-
-                final int themeColor = ColorUtility.getClientTheme().first;
-
-                NVGRenderer.roundedRect(x - 3, animatedY - 3, width + 6, height + 6, 14, ColorUtility.applyOpacity(0x000000, 0.35f * alpha));
-
-                NVGRenderer.roundedRect(x, animatedY, width, height, 10, ColorUtility.applyOpacity(BG_COLOR, alpha));
-                NVGRenderer.roundedRectOutline(x, animatedY, width, height, 10, 1.0f, ColorUtility.applyOpacity(themeColor, 0.2f * alpha));
-
-                String headerText = panelHeightProgress > 0.5f ? "Create Account" : "Welcome Back";
-                NVGTextRenderer headerFont = containsChinese(headerText) ? MI_FONT : BOLD_FONT;
-                headerFont.drawGradientString(headerText, 
-                        x + width / 2 - headerFont.getStringWidth(headerText, 20) / 2, 
-                        animatedY + 40, 20, ColorUtility.applyOpacity(themeColor, alpha), ColorUtility.applyOpacity(0xFFFFFFFF, alpha), true);
-                
-                drawStringWithAutoFont(panelHeightProgress > 0.5f ? "Join Uitems community" : "Login to your account", 
-                        x + width / 2, animatedY + 70, 12, ColorUtility.applyOpacity(0xFF909090, alpha), false, NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE);
-
-                float fieldX = x + 30;
-                float fieldWidth = width - 60;
-                
-                renderInputField(fieldX, animatedY + 100, fieldWidth, 42, "Username", username, 0, scaledMouseX, scaledMouseY, dt, alpha);
-                renderInputField(fieldX, animatedY + 160, fieldWidth, 42, "Password", password.replaceAll(".", "•"), 1, scaledMouseX, scaledMouseY, dt, alpha);
-                
-                float cardKeyAlpha = MathUtility.interpolate(0.0f, 1.0f, Math.max(0, (panelHeightProgress - 0.5f) / 0.5f)) * alpha;
-                if (cardKeyAlpha > 0.01f) {
-                    renderInputField(fieldX, animatedY + 220, fieldWidth, 42, "Card Key", cardKey, 2, scaledMouseX, scaledMouseY, dt, cardKeyAlpha);
-                }
-
-                float buttonY = animatedY + 235 + 55 * panelHeightProgress;
-
-                float rememberMeAlpha = MathUtility.interpolate(0.0f, 1.0f, Math.max(0, (0.4f - panelHeightProgress) / 0.4f)) * alpha;
-                if (rememberMeAlpha > 0.01f) {
-                    renderCheckbox(fieldX, buttonY - 22, "Remember Me", rememberMe, scaledMouseX, scaledMouseY, dt, rememberMeAlpha);
-                }
-                
-                renderButton(fieldX, buttonY, fieldWidth, 42, panelHeightProgress > 0.5f ? "REGISTER" : "LOGIN", scaledMouseX, scaledMouseY, dt, alpha);
-
-                float switchY = buttonY + 65;
-                boolean switchHovered = isHovered(scaledMouseX, scaledMouseY, fieldX, switchY, fieldWidth, 18);
-                drawStringWithAutoFont(panelHeightProgress > 0.5f ? "Already have an account? Login" : "No account? Register", 
-                        x + width / 2, switchY + 8, 12, ColorUtility.applyOpacity(switchHovered ? 0xFFFFFFFF : 0xFFBBBBBB, alpha), false, NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE);
-
-                if (!statusMessage.isEmpty()) {
-                    drawStringWithAutoFont(statusMessage, x + width / 2, animatedY + height - 20, 11, ColorUtility.applyOpacity(statusColor, alpha), false, NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE);
-                }
-            });
-
-        } catch (Exception e) {
-            e.printStackTrace();
-        } finally {
-            if (frameStarted) {
-                NVGRenderer.endFrameAndReset(true);
-            }
+        if (mc.world == null) {
+            Draw.rect(draw, 0, 0, windowWidth, windowHeight, 0xFF101114);
         }
+
+        final int mark = Draw.mark(draw);
+        float baseWidth = 280;
+        float baseHeight = 350;
+        float extraHeight = 60 * panelHeightProgress;
+        float width = baseWidth;
+        float height = baseHeight + extraHeight;
+
+        float x = (windowWidth - width) / 2f;
+        float y = (windowHeight - height) / 2f;
+
+        float alpha = animationProgress;
+        float animatedY = y + (1.0f - alpha) * 20;
+
+        final int themeColor = ColorUtility.getClientTheme().first;
+
+        Draw.rounded(draw, x - 3, animatedY - 3, width + 6, height + 6, 14, ColorUtility.applyOpacity(0xFF000000, 0.35f * alpha));
+        Draw.rounded(draw, x, animatedY, width, height, 10, ColorUtility.applyOpacity(BG_COLOR, alpha));
+        Draw.outline(draw, x, animatedY, width, height, 10, 1.0f, ColorUtility.applyOpacity(themeColor, 0.2f * alpha));
+
+        String headerText = panelHeightProgress > 0.5f ? "Create Account" : "Welcome Back";
+        Font headerFont = containsChinese(headerText) ? MI_FONT : BOLD_FONT;
+        Text.gradient(draw, headerFont, headerText,
+                x + width / 2 - Text.width(headerFont, headerText, 20) / 2,
+                animatedY + 40, 20, ColorUtility.applyOpacity(themeColor, alpha), ColorUtility.applyOpacity(0xFFFFFFFF, alpha), true);
+
+        drawStringWithAutoFont(draw, panelHeightProgress > 0.5f ? "Join Uitems community" : "Login to your account",
+                x + width / 2, animatedY + 70, 12, ColorUtility.applyOpacity(0xFF909090, alpha), false, CENTER_MIDDLE);
+
+        float fieldX = x + 30;
+        float fieldWidth = width - 60;
+
+        renderInputField(draw, fieldX, animatedY + 100, fieldWidth, 42, "Username", username, 0, scaledMouseX, scaledMouseY, alpha);
+        renderInputField(draw, fieldX, animatedY + 160, fieldWidth, 42, "Password", password.replaceAll(".", "•"), 1, scaledMouseX, scaledMouseY, alpha);
+
+        float cardKeyAlpha = MathUtility.interpolate(0.0f, 1.0f, Math.max(0, (panelHeightProgress - 0.5f) / 0.5f)) * alpha;
+        if (cardKeyAlpha > 0.01f) {
+            renderInputField(draw, fieldX, animatedY + 220, fieldWidth, 42, "Card Key", cardKey, 2, scaledMouseX, scaledMouseY, cardKeyAlpha);
+        }
+
+        float buttonY = animatedY + 235 + 55 * panelHeightProgress;
+
+        float rememberMeAlpha = MathUtility.interpolate(0.0f, 1.0f, Math.max(0, (0.4f - panelHeightProgress) / 0.4f)) * alpha;
+        if (rememberMeAlpha > 0.01f) {
+            renderCheckbox(draw, fieldX, buttonY - 22, "Remember Me", rememberMe, scaledMouseX, scaledMouseY, dt, rememberMeAlpha);
+        }
+
+        renderButton(draw, fieldX, buttonY, fieldWidth, 42, panelHeightProgress > 0.5f ? "REGISTER" : "LOGIN", scaledMouseX, scaledMouseY, alpha);
+
+        float switchY = buttonY + 65;
+        boolean switchHovered = isHovered(scaledMouseX, scaledMouseY, fieldX, switchY, fieldWidth, 18);
+        drawStringWithAutoFont(draw, panelHeightProgress > 0.5f ? "Already have an account? Login" : "No account? Register",
+                x + width / 2, switchY + 8, 12, ColorUtility.applyOpacity(switchHovered ? 0xFFFFFFFF : 0xFFBBBBBB, alpha), false, CENTER_MIDDLE);
+
+        if (!statusMessage.isEmpty()) {
+            drawStringWithAutoFont(draw, statusMessage, x + width / 2, animatedY + height - 20, 11, ColorUtility.applyOpacity(statusColor, alpha), false, CENTER_MIDDLE);
+        }
+
+        Draw.zoom(draw, mark, cx, cy, uiScale);
     }
-    private void renderCheckbox(float x, float y, String label, boolean checked, int mouseX, int mouseY, float dt, float alpha) {
+
+    private void renderCheckbox(ImDrawList draw, float x, float y, String label, boolean checked, int mouseX, int mouseY, float dt, float alpha) {
         final int themeColor = ColorUtility.getClientTheme().first;
         boolean hovered = isHovered(mouseX, mouseY, x, y, 100, 14);
         checkboxHoverProgress = MathUtility.interpolate(checkboxHoverProgress, hovered ? 1.0f : 0.0f, dt * 10.0f);
-        
+
         float size = 12;
         int boxColor = checked ? themeColor : 0xFF313338;
         int borderColor = checked ? themeColor : ColorUtility.interpolateColors(0xFF4E5058, 0xFF707070, checkboxHoverProgress);
-        
-        NVGRenderer.roundedRect(x, y + 1, size, size, 3, ColorUtility.applyOpacity(boxColor, alpha));
-        NVGRenderer.roundedRectOutline(x, y + 1, size, size, 3, 1.0f, ColorUtility.applyOpacity(borderColor, alpha));
-        
+
+        Draw.rounded(draw, x, y + 1, size, size, 3, ColorUtility.applyOpacity(boxColor, alpha));
+        Draw.outline(draw, x, y + 1, size, size, 3, 1.0f, ColorUtility.applyOpacity(borderColor, alpha));
+
         if (checked) {
-            long vg = NVGRenderer.getContext();
-            NVGRenderer.applyColor(ColorUtility.applyOpacity(0xFFFFFFFF, alpha), NVGRenderer.NVG_COLOR_1);
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgMoveTo(vg, x + 3, y + 7);
-            NanoVG.nvgLineTo(vg, x + 5.5f, y + 9.5f);
-            NanoVG.nvgLineTo(vg, x + 9.5f, y + 4.5f);
-            NanoVG.nvgStrokeWidth(vg, 1.5f);
-            NanoVG.nvgStrokeColor(vg, NVGRenderer.NVG_COLOR_1);
-            NanoVG.nvgStroke(vg);
+            final int tick = Colors.im(ColorUtility.applyOpacity(0xFFFFFFFF, alpha));
+            draw.pathLineTo(x + 3, y + 7);
+            draw.pathLineTo(x + 5.5f, y + 9.5f);
+            draw.pathLineTo(x + 9.5f, y + 4.5f);
+            draw.pathStroke(tick, 0, 1.5f);
         }
-        
-        drawStringWithAutoFont(label, x + size + 6, y + size / 2 + 1, 10.5f, ColorUtility.applyOpacity(hovered ? 0xFFFFFFFF : 0xFFBBBBBB, alpha), false, NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_MIDDLE);
+
+        drawStringWithAutoFont(draw, label, x + size + 6, y + size / 2 + 1, 10.5f, ColorUtility.applyOpacity(hovered ? 0xFFFFFFFF : 0xFFBBBBBB, alpha), false, LEFT_MIDDLE);
     }
 
-    private void drawStringWithAutoFont(String text, float x, float y, float size, int color, boolean bold, int align) {
-        NVGTextRenderer renderer = containsChinese(text) ? MI_FONT : (bold ? BOLD_FONT : FONT);
-        renderer.drawString(text, x, y, size, color, false, align);
+    private void drawStringWithAutoFont(ImDrawList draw, String text, float x, float y, float size, int color, boolean bold, int align) {
+        Font font = containsChinese(text) ? MI_FONT : (bold ? BOLD_FONT : FONT);
+        Text.draw(draw, font, text, x, y, size, color, align);
+    }
+
+    private void clip(ImDrawList draw, float x, float y, float w, float h) {
+        Draw.clip(draw, pivotX + (x - pivotX) * uiScale, pivotY + (y - pivotY) * uiScale, w * uiScale, h * uiScale);
     }
 
     private boolean containsChinese(String s) {
@@ -275,58 +270,45 @@ public final class OpalVerifyScreen extends Screen {
         return false;
     }
 
-    private void renderInputField(float x, float y, float width, float height, String label, String value, int index, int mouseX, int mouseY, float dt, float alpha) {
+    private void renderInputField(ImDrawList draw, float x, float y, float width, float height, String label, String value, int index, int mouseX, int mouseY, float alpha) {
         final int themeColor = ColorUtility.getClientTheme().first;
         boolean hovered = isHovered(mouseX, mouseY, x, y, width, height);
         boolean active = activeField == index;
 
-        NVGRenderer.roundedRect(x, y, width, height, 8, ColorUtility.applyOpacity(0x000000, 0.2f * alpha));
-        NVGRenderer.roundedRectOutline(x, y, width, height, 8, 1.0f, ColorUtility.applyOpacity(active || hovered ? themeColor : 0xFF353535, 0.5f * alpha));
+        Draw.rounded(draw, x, y, width, height, 8, ColorUtility.applyOpacity(0xFF000000, 0.2f * alpha));
+        Draw.outline(draw, x, y, width, height, 8, 1.0f, ColorUtility.applyOpacity(active || hovered ? themeColor : 0xFF353535, 0.5f * alpha));
 
         boolean isFloating = active || !value.isEmpty();
         float labelY = y + (isFloating ? 8 : 22);
         float labelSize = isFloating ? 10 : 13;
-        
-        drawStringWithAutoFont(label, x + 12, labelY, labelSize, ColorUtility.applyOpacity(isFloating ? themeColor : 0xFF909090, alpha), false, NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_MIDDLE);
+
+        drawStringWithAutoFont(draw, label, x + 12, labelY, labelSize, ColorUtility.applyOpacity(isFloating ? themeColor : 0xFF909090, alpha), false, LEFT_MIDDLE);
 
         if (!value.isEmpty() || active) {
-            NVGTextRenderer renderer = containsChinese(value) ? MI_FONT : FONT;
-            float textWidth = value.isEmpty() ? 0 : renderer.getStringWidth(value, 13);
+            Font font = containsChinese(value) ? MI_FONT : FONT;
+            float textWidth = value.isEmpty() ? 0 : Text.width(font, value, 13);
+            float textXOffset = Math.max(0, textWidth - (width - 24));
+            float textX = x + 12 - textXOffset;
 
-            float maxTextWidth = width - 24;
-            float textXOffset = 0;
-            if (textWidth > maxTextWidth) {
-                textXOffset = textWidth - maxTextWidth;
+            clip(draw, x + 12, y, width - 24, height);
+            if (!value.isEmpty()) {
+                drawStringWithAutoFont(draw, value, textX, y + 28, 13, ColorUtility.applyOpacity(0xFFFFFFFF, alpha), false, LEFT_MIDDLE);
             }
-
-            final float finalX = x + 12 - textXOffset;
-            final float finalTextWidth = textWidth;
-            
-            NVGRenderer.scissor(x + 12, y, width - 24, height, () -> {
-                if (!value.isEmpty()) {
-                    drawStringWithAutoFont(value, finalX, y + 28, 13, ColorUtility.applyOpacity(0xFFFFFFFF, alpha), false, NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_MIDDLE);
-                }
-
-                if (active) {
-                    if ((System.currentTimeMillis() / 500) % 2 == 0) {
-                        float cursorX = finalX + finalTextWidth + 1;
-                        float cursorY = y + 28 - 6;
-                        NVGRenderer.rect(cursorX, cursorY, 1.0f, 12, ColorUtility.applyOpacity(themeColor, alpha));
-                    }
-                }
-            });
+            if (active && (System.currentTimeMillis() / 500) % 2 == 0) {
+                Draw.rect(draw, textX + textWidth + 1, y + 22, 1.0f, 12, ColorUtility.applyOpacity(themeColor, alpha));
+            }
+            Draw.unclip(draw);
         }
     }
 
-    private void renderButton(float x, float y, float width, float height, String text, int mouseX, int mouseY, float dt, float alpha) {
+    private void renderButton(ImDrawList draw, float x, float y, float width, float height, String text, int mouseX, int mouseY, float alpha) {
         final int themeColor = ColorUtility.getClientTheme().first;
         boolean hovered = isHovered(mouseX, mouseY, x, y, width, height);
 
-        NVGRenderer.roundedRect(x - 2, y - 2, width + 4, height + 4, 10, ColorUtility.applyOpacity(themeColor, 0.15f * alpha));
+        Draw.rounded(draw, x - 2, y - 2, width + 4, height + 4, 10, ColorUtility.applyOpacity(themeColor, 0.15f * alpha));
+        Draw.rounded(draw, x, y, width, height, 8, ColorUtility.applyOpacity(hovered ? ColorUtility.brighter(themeColor, 0.1f) : themeColor, alpha));
 
-        NVGRenderer.roundedRect(x, y, width, height, 8, ColorUtility.applyOpacity(hovered ? ColorUtility.brighter(themeColor, 0.1f) : themeColor, alpha));
-        
-        drawStringWithAutoFont(text, x + width / 2, y + height / 2 + 1, 15, ColorUtility.applyOpacity(0xFFFFFFFF, alpha), true, NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE);
+        drawStringWithAutoFont(draw, text, x + width / 2, y + height / 2 + 1, 15, ColorUtility.applyOpacity(0xFFFFFFFF, alpha), true, CENTER_MIDDLE);
     }
 
     @Override

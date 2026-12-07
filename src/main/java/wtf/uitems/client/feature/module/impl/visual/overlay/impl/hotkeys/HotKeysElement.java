@@ -1,48 +1,51 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay.impl.hotkeys;
 
 import com.ibm.icu.impl.Pair;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.Identifier;
+import imgui.ImDrawList;
 import net.fabricmc.loader.api.FabricLoader;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.util.Identifier;
 import wtf.uitems.client.OpalClient;
 import wtf.uitems.client.binding.IBindable;
 import wtf.uitems.client.feature.module.Module;
-import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
 import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.repository.ImageRepository;
-import wtf.uitems.client.renderer.image.NVGImageRenderer;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
+import wtf.uitems.client.renderer.imgui.Textures;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.client.feature.module.property.impl.ScreenPositionProperty;
 import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 public final class HotKeysElement implements IOverlayElement {
 
-    private static final NVGTextRenderer FONT = FontRepository.getFont("productsans-medium");
+    private static final Font FONT = Font.PRODUCT_SANS_MEDIUM;
     private static final float FONT_SIZE = 8.5F;
     private static final Identifier KEYBOARD_ICON = Identifier.of("uitems", "icons/keyboard_icon.png");
-    private static final NVGImageRenderer KEYBOARD_IMAGE = ImageRepository.getImage("icons/keyboard_icon.png");
-    private static final NVGImageRenderer KEYBOARD_WHITE_IMAGE = loadWhiteKeyboard();
+    private static long keyboardTexture;
     private final HotKeysSettings settings;
+    private final HUDModule overlay;
     private final Animation appearAnimation = new Animation(Easing.EASE_OUT_EXPO, 250);
     private final java.util.Map<Module, Animation> itemAnimations = new java.util.HashMap<>();
     private final java.util.Map<Module, Float> itemLastY = new java.util.HashMap<>();
 
     public HotKeysElement(final HUDModule module) {
+        this.overlay = module;
         this.settings = new HotKeysSettings(module);
     }
 
     @Override
-    public void render(DrawContext context, float delta, boolean isBloom) {
+    public void render(ImDrawList draw, DrawContext context, float delta) {
         if (!settings.isEnabled()) return;
 
         final List<Module> activeBinds = new ArrayList<>();
@@ -76,7 +79,7 @@ public final class HotKeysElement implements IOverlayElement {
                 String keyName = OpalClient.getInstance().getBindRepository().getNameFromInteger(
                     OpalClient.getInstance().getBindRepository().getBindingService().getKeyFromBindable(module).get().first
                 );
-                float textWidth = FONT.getStringWidth(module.getName() + " [" + keyName + "]", FONT_SIZE);
+                float textWidth = Text.width(FONT, module.getName() + " [" + keyName + "]", FONT_SIZE);
                 contentWidth = Math.max(contentWidth, textWidth + padding * 2);
             }
         }
@@ -87,11 +90,11 @@ public final class HotKeysElement implements IOverlayElement {
                 final String keyName = OpalClient.getInstance().getBindRepository().getNameFromInteger(
                         OpalClient.getInstance().getBindRepository().getBindingService().getKeyFromBindable(module).get().first
                 );
-                final float textWidth = FONT.getStringWidth(module.getName() + " [" + keyName + "]", FONT_SIZE);
+                final float textWidth = Text.width(FONT, module.getName() + " [" + keyName + "]", FONT_SIZE);
                 contentWidth = Math.max(contentWidth, textWidth + padding * 2);
             }
         }
-        float headerWidth = iconSize + iconGap + FONT.getStringWidth(headerText, headerTextSize) + padding * 2;
+        float headerWidth = iconSize + iconGap + Text.width(FONT, headerText, headerTextSize) + padding * 2;
         float width = Math.max(contentWidth, headerWidth);
 
         // Drive out animations for items no longer active and include animated height contribution
@@ -115,21 +118,14 @@ public final class HotKeysElement implements IOverlayElement {
         appearAnimation.run(1);
         final float progress = Math.max(0, Math.min(1, appearAnimation.getValue()));
         final float offsetX = (1 - progress) * 8;
-        NVGRenderer.globalAlpha(progress);
+        final int mark = Draw.mark(draw);
         final float drawX = x + offsetX;
 
         final Pair<Integer, Integer> theme = ColorUtility.getClientTheme();
 
-        final HUDModule overlay = OpalClient.getInstance().getModuleRepository().getModule(HUDModule.class);
+        overlay.backdrop(draw, drawX, y, width, totalHeight, 6F);
 
-        final boolean allowBlur = overlay.isBlur();
-        final boolean allowBloom = overlay.isBloom();
-
-        if (!isBloom && allowBlur) {
-            NVGRenderer.roundedRect(drawX, y, width, totalHeight, 6F, NVGRenderer.BLUR_PAINT, overlay.getBlurSampleOpacity());
-        }
-
-        if (!isBloom && allowBlur && settings.isGlow()) {
+        if (overlay.isBlur() && settings.isGlow()) {
             final long now = System.currentTimeMillis();
             final float t = (float) ((now % 4000L) / 4000.0);
             final float angle = t * 360F;
@@ -138,17 +134,17 @@ public final class HotKeysElement implements IOverlayElement {
             final int c1 = ColorUtility.applyOpacity(theme.first, Math.max(0, Math.min(255, a1)));
             final int c2 = ColorUtility.applyOpacity(theme.second, Math.max(0, Math.min(255, a2)));
             final float radius = 6F;
-            NVGRenderer.roundedRectGradient(drawX, y, width, totalHeight, radius, c1, c2, angle);
-            NVGRenderer.roundedRectGradient(drawX, y, width, totalHeight, radius, c2, c1, angle + 110F);
+            Draw.gradient(draw, drawX, y, width, totalHeight, radius, c1, c2, angle);
+            Draw.gradient(draw, drawX, y, width, totalHeight, radius, c2, c1, angle + 110F);
         }
 
-        if (isBloom) {
-            if (allowBloom) {
-                NVGRenderer.roundedRect(drawX, y, width, totalHeight, 6, 0x32FFFFFF);
-            }
-        } else {
-            NVGRenderer.roundedRect(drawX, y, width, totalHeight, 6, overlay.getBlurBackgroundColor());
-            overlay.renderBlurTextureOverlay(drawX, y, width, totalHeight, 6F);
+        overlay.tint(draw, drawX, y, width, totalHeight, 6F);
+
+        final long glow = Effects.beginBloom(draw);
+        if (Effects.bloom(draw)) {
+            final long panel = Effects.beginBloom(draw);
+            Draw.rounded(draw, drawX, y, width, totalHeight, 6F, 0x32FFFFFF);
+            Effects.endBloomOnly(draw, panel);
         }
 
         float headerY = y + paddingTop;
@@ -156,11 +152,11 @@ public final class HotKeysElement implements IOverlayElement {
         float iconY = headerY + (headerHeight - iconSize) / 2.0F;
         int snappedIconX = Math.round(iconX);
         int snappedIconY = Math.round(iconY);
-        KEYBOARD_WHITE_IMAGE.drawImage(snappedIconX, snappedIconY, iconSize, iconSize);
+        draw.addImage(keyboardTexture(), snappedIconX, snappedIconY, snappedIconX + iconSize, snappedIconY + iconSize);
 
         float headerTextX = iconX + iconSize + iconGap;
         float headerTextY = headerY + headerHeight / 2.0F + 3.5F;
-        FONT.drawString(headerText, headerTextX, headerTextY, headerTextSize, -1);
+        Text.draw(draw, FONT, headerText, headerTextX, headerTextY, headerTextSize, -1);
 
         if (!activeBinds.isEmpty()) {
             for (int i = 0; i < activeBinds.size(); i++) {
@@ -183,11 +179,7 @@ public final class HotKeysElement implements IOverlayElement {
                     itemProgress = itemAnim.getValue();
                 }
                 itemProgress = Math.max(0F, Math.min(1F, itemProgress));
-                final float itemOffsetX = (1F - itemProgress) * 10F;
-                NVGRenderer.globalAlpha(itemProgress);
-                FONT.drawString(module.getName(), drawX + padding + itemOffsetX, currentY + itemHeight / 2.0F + 3.5F, FONT_SIZE, -1);
-                FONT.drawString("[" + keyName + "]", drawX + width - padding - FONT.getStringWidth("[" + keyName + "]", FONT_SIZE) + itemOffsetX, currentY + itemHeight / 2.0F + 3.5F, FONT_SIZE, color);
-                NVGRenderer.globalAlpha(1F);
+                renderItem(draw, module.getName(), keyName, drawX, width, padding, currentY + itemHeight / 2.0F + 3.5F, itemProgress, color);
             }
         }
         // Render disappearing items with out animation based on last recorded Y
@@ -212,29 +204,45 @@ public final class HotKeysElement implements IOverlayElement {
                 );
                 final float lastY = itemLastY.getOrDefault(module, y + paddingTop + headerHeight + i * itemHeight);
                 final int color = ColorUtility.interpolateColorsBackAndForth(15, i * 20, theme.first, theme.second);
-                final float itemOffsetX = (1F - itemProgress) * 10F;
-                NVGRenderer.globalAlpha(itemProgress);
-                FONT.drawString(module.getName(), drawX + padding + itemOffsetX, lastY + itemHeight / 2.0F + 3.5F, FONT_SIZE, -1);
-                FONT.drawString("[" + keyName + "]", drawX + width - padding - FONT.getStringWidth("[" + keyName + "]", FONT_SIZE) + itemOffsetX, lastY + itemHeight / 2.0F + 3.5F, FONT_SIZE, color);
-                NVGRenderer.globalAlpha(1F);
+                renderItem(draw, module.getName(), keyName, drawX, width, padding, lastY + itemHeight / 2.0F + 3.5F, itemProgress, color);
             }
         }
 
-        NVGRenderer.globalAlpha(1);
+        Effects.endBloom(draw, glow);
+        Draw.fade(draw, mark, progress);
     }
 
-    private static NVGImageRenderer loadWhiteKeyboard() {
+    private static void renderItem(final ImDrawList draw, final String name, final String keyName, final float drawX, final float width,
+                                   final float padding, final float baseline, final float itemProgress, final int color) {
+        final float itemOffsetX = (1F - itemProgress) * 10F;
+        final int mark = Draw.mark(draw);
+        Text.draw(draw, FONT, name, drawX + padding + itemOffsetX, baseline, FONT_SIZE, -1);
+        Text.draw(draw, FONT, "[" + keyName + "]", drawX + width - padding + itemOffsetX, baseline, FONT_SIZE, color, Text.RIGHT | Text.BASELINE);
+        Draw.fade(draw, mark, itemProgress);
+    }
+
+    private static long keyboardTexture() {
+        if (keyboardTexture != 0) {
+            return keyboardTexture;
+        }
         final Path pathURL = FabricLoader.getInstance().getModContainer("uitems")
                 .flatMap(c -> c.findPath("assets/uitems/icons/keyboard_icon.png"))
                 .orElse(null);
         try {
             if (pathURL != null) {
-                final var nativeImage = net.minecraft.client.texture.NativeImage.read(Files.newInputStream(pathURL));
-                return NVGImageRenderer.fromNativeImage(nativeImage, true);
+                final NativeImage image = NativeImage.read(Files.newInputStream(pathURL));
+                for (int py = 0; py < image.getHeight(); py++) {
+                    for (int px = 0; px < image.getWidth(); px++) {
+                        image.setColorArgb(px, py, image.getColorArgb(px, py) | 0x00FFFFFF);
+                    }
+                }
+                keyboardTexture = Textures.upload(Identifier.of("uitems", "dynamic/keyboard_icon_white"), image, true, false);
+                return keyboardTexture;
             }
         } catch (Exception ignored) {
         }
-        return KEYBOARD_IMAGE;
+        keyboardTexture = Textures.smooth(KEYBOARD_ICON);
+        return keyboardTexture;
     }
 
     @Override
@@ -244,7 +252,6 @@ public final class HotKeysElement implements IOverlayElement {
 
     @Override
     public boolean isBloom() {
-        final HUDModule overlay = OpalClient.getInstance().getModuleRepository().getModule(HUDModule.class);
         return overlay.isBloom();
     }
 }

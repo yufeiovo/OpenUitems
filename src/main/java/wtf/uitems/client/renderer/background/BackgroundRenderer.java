@@ -1,7 +1,9 @@
 package wtf.uitems.client.renderer.background;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
-import wtf.uitems.client.renderer.NVGRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
 import wtf.uitems.utility.render.ColorUtility;
 
 import java.util.ArrayList;
@@ -17,6 +19,11 @@ public final class BackgroundRenderer {
     private static int lastThemeColor2 = 0;
 
     public static void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        final ImDrawList draw = ImGuiManager.under();
+        if (draw == null) {
+            return;
+        }
+
         if (!initialized) {
             initParticles();
             initialized = true;
@@ -29,36 +36,24 @@ public final class BackgroundRenderer {
         final int windowWidth = context.getScaledWindowWidth();
         final int windowHeight = context.getScaledWindowHeight();
 
-        // Update particle colors immediately if theme changed
         final com.ibm.icu.impl.Pair<Integer, Integer> themeColors = ColorUtility.getClientTheme();
         if (themeColors.first != lastThemeColor1 || themeColors.second != lastThemeColor2) {
             lastThemeColor1 = themeColors.first;
             lastThemeColor2 = themeColors.second;
             int[] colors = {lastThemeColor1, lastThemeColor2, 0xFFFFFFFF, lastThemeColor1, lastThemeColor2};
-            for (int i = 0; i < particles.size(); i++) {
-                Particle p = particles.get(i);
+            for (Particle p : particles) {
                 p.color = colors[(int) (Math.random() * colors.length)];
             }
         }
 
-        // Start NanoVG
-        if (!NVGRenderer.beginFrame()) return;
+        Draw.rect(draw, 0, 0, windowWidth, windowHeight, 0xFF000000);
 
-        // Draw Background (Full Screen)
-        NVGRenderer.rect(0, 0, windowWidth, windowHeight, 0xFF000000); // Base black
-        
-        // Draw Animated Particles
         for (Particle p : particles) {
             p.update(dt, windowWidth, windowHeight);
-            p.render(1.0f);
+            p.render(draw);
         }
 
-        // Draw overlay gradient to blend particles
-        NVGRenderer.rectGradient(0, 0, windowWidth, windowHeight, 
-            ColorUtility.applyOpacity(0x00000000, 0.0f), 
-            ColorUtility.applyOpacity(0xFF000000, 0.3f), 0);
-
-        NVGRenderer.endFrameAndReset(true);
+        Draw.gradient(draw, 0, 0, windowWidth, windowHeight, 0, 0x00000000, ColorUtility.applyOpacity(0xFF000000, 0.3f), 0);
     }
 
     private static void initParticles() {
@@ -113,14 +108,14 @@ public final class BackgroundRenderer {
             if (y > height + radius) y = -radius;
         }
 
-        void render(float alpha) {
+        void render(ImDrawList draw) {
             for (int i = 0; i < lastX.length; i++) {
                 int idx = (trailIndex + i) % lastX.length;
-                float trailAlpha = (i / (float) lastX.length) * 0.15f * alpha;
-                NVGRenderer.circle(lastX[idx], lastY[idx], radius * (0.5f + 0.5f * i / lastX.length), ColorUtility.applyOpacity(color, trailAlpha));
+                float trailAlpha = (i / (float) lastX.length) * 0.15f;
+                Draw.circle(draw, lastX[idx], lastY[idx], radius * (0.5f + 0.5f * i / lastX.length), ColorUtility.applyOpacity(color, trailAlpha));
             }
-            NVGRenderer.circleGradient(x, y, radius * 2.5f, ColorUtility.applyOpacity(color, 0.15f * alpha), ColorUtility.applyOpacity(color, 0.0f));
-            NVGRenderer.circleGradient(x, y, radius, ColorUtility.applyOpacity(color, 0.4f * alpha), ColorUtility.applyOpacity(color, 0.1f * alpha));
+            Draw.radial(draw, x, y, radius * 2.5f, ColorUtility.applyOpacity(color, 0.15f), ColorUtility.applyOpacity(color, 0.0f));
+            Draw.radial(draw, x, y, radius, ColorUtility.applyOpacity(color, 0.4f), ColorUtility.applyOpacity(color, 0.1f));
         }
     }
 }

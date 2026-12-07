@@ -1,19 +1,17 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property.impl;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.utility.KeyInput;
 import wtf.uitems.client.feature.module.property.impl.GroupProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyPanel;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyProvider;
 import wtf.uitems.utility.misc.HoverUtility;
 import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
-
-import static org.lwjgl.nanovg.NanoVG.NVG_ALIGN_CENTER;
-import static org.lwjgl.nanovg.NanoVG.NVG_ALIGN_MIDDLE;
 
 public final class GroupPropertyComponent extends PropertyPanel<GroupProperty> {
 
@@ -43,8 +41,8 @@ public final class GroupPropertyComponent extends PropertyPanel<GroupProperty> {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
+        super.render(draw, context, mouseX, mouseY, delta);
 
         expandAnimation.run(expanded ? 1 : 0);
 
@@ -59,33 +57,29 @@ public final class GroupPropertyComponent extends PropertyPanel<GroupProperty> {
         final float adjustedHeight = 22 - (animatedPadding * 2);
 
         final float cornerRadius = 4 * (1 - expandAnimation.getValue());
-        final NVGTextRenderer font = FontRepository.getFont("productsans-bold");
+        final Font font = Font.PRODUCT_SANS_BOLD;
 
-        font.drawString(
+        Text.draw(draw, font,
                 getProperty().getName(),
-                adjustedX + (adjustedWidth - font.getStringWidth(getProperty().getName(), 7)) / 2,
+                adjustedX + (adjustedWidth - Text.width(font, getProperty().getName(), 7)) / 2,
                 y + 13.5F, 7, getTitleColor()
         );
 
         final String expandIcon = "\ue5cf";
-        final NVGTextRenderer iconFont = FontRepository.getFont("materialicons-regular");
         final float iconSize = 12;
-        final float iconWidth = iconFont.getStringWidth(expandIcon, iconSize);
-        NVGRenderer.rotate(
-                expandAnimation.getValue() * 180,
-                x + padding + rectWidth - 20,
-                y + 5,
-                iconWidth,
-                iconSize,
-                () -> iconFont.drawString("\ue5cf", 0, 0, iconSize, -1, false, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        );
+        final float iconWidth = Text.width(Font.MATERIAL_ICONS, expandIcon, iconSize);
+        final float iconX = x + padding + rectWidth - 20 + iconWidth / 2F;
+        final float iconY = y + 5 + iconSize / 2F;
+        final int mark = Draw.mark(draw);
+        Text.draw(draw, Font.MATERIAL_ICONS, expandIcon, iconX, iconY, iconSize, -1, Text.CENTER | Text.MIDDLE);
+        Draw.turn(draw, mark, iconX, iconY, expandAnimation.getValue() * 180);
 
-        NVGRenderer.scissor(x, y, width, height, () -> {
-            propertyProvider.setX(x);
-            propertyProvider.setY(y + 22);
-            propertyProvider.setWidth(width);
-            propertyProvider.render(context, mouseX, mouseY, delta);
-        });
+        Draw.clip(draw, x, y, width, height);
+        propertyProvider.setX(x);
+        propertyProvider.setY(y + 22);
+        propertyProvider.setWidth(width);
+        propertyProvider.render(draw, context, mouseX, mouseY, delta);
+        Draw.unclip(draw);
 
         final float height = propertyProvider.getExtraHeight();
         setHeight((height * expandAnimation.getValue()) + 22);
