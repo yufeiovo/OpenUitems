@@ -2,7 +2,7 @@ package wtf.uitems.client.feature.module.impl.visual.overlay.impl.client;
 
 import com.google.common.util.concurrent.AtomicDouble;
 import com.ibm.icu.impl.Pair;
-// import com.mojang.blaze3d.systems.RenderSystem;
+import imgui.ImDrawList;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
@@ -19,26 +19,20 @@ import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
 import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
 import wtf.uitems.client.feature.module.property.impl.bool.MultipleBooleanProperty;
 import wtf.uitems.client.renderer.MinecraftRenderer;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.utility.player.MoveUtility;
 import wtf.uitems.utility.render.ColorUtility;
 
-import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 import static wtf.uitems.client.Constants.mc;
 
 public final class ClientElements implements IOverlayElement {
 
-    private static final NVGTextRenderer BOLD_FONT = FontRepository.getFont("Mifont");
-    private static final NVGTextRenderer REGULAR_FONT = FontRepository.getFont("Mifont");
-
+    private static final Font FONT = Font.MIFONT;
     private static final float FONT_SIZE = 8.F;
-    private static final float FONT_HEIGHT = REGULAR_FONT.getStringHeight("A", FONT_SIZE);
-
-    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final ClientElementSettings settings;
 
@@ -47,7 +41,7 @@ public final class ClientElements implements IOverlayElement {
     }
 
     @Override
-    public void render(final DrawContext context, final float delta, boolean isBloom) {
+    public void render(final ImDrawList draw, final DrawContext context, final float delta) {
         if (mc.player == null) {
             return;
         }
@@ -55,48 +49,32 @@ public final class ClientElements implements IOverlayElement {
         final Pair<Integer, Integer> colors = ColorUtility.getClientTheme();
         final MultipleBooleanProperty options = this.settings.getOptions();
         final float scale = this.settings.getScale();
+        final float fontHeight = Text.height(FONT, FONT_SIZE);
 
         final Window window = mc.getWindow();
         final float scaledWidth = window.getScaledWidth();
         final float scaledHeight = window.getScaledHeight();
 
-        // Bottom left
         {
             final float x = 2;
+            final int mark = Draw.mark(draw);
+            float y = scaledHeight - 3;
 
-            NVGRenderer.scale(scale, x, scaledHeight - 3, 0, 0, () -> {
-                float y = scaledHeight - 3;
+            if (options.getProperty("XYZ").getValue()) {
+                final Vec3d pos = mc.player.getEntityPos();
+                line(draw, convertCase("XYZ "), String.format("%.0f %.0f %.0f", pos.x, pos.y, pos.z), x, y, colors);
+                y -= fontHeight;
+            }
 
-                if (options.getProperty("XYZ").getValue()) {
-                    final String prefix = convertCase("XYZ ");
-                    final float prefixWidth = BOLD_FONT.getStringWidth(prefix, FONT_SIZE);
+            if (options.getProperty("BPS").getValue()) {
+                line(draw, convertCase("BPS "), String.valueOf(MoveUtility.getBlocksPerSecond()), x, y, colors);
+                y -= fontHeight;
+            }
 
-                    BOLD_FONT.drawGradientStringWithShadow(prefix, x, y, FONT_SIZE, colors.first, colors.second);
-
-                    final Vec3d pos = mc.player.getEntityPos();
-                    REGULAR_FONT.drawStringWithShadow(String.format("%.0f %.0f %.0f", pos.x, pos.y, pos.z), prefixWidth + 2, y, FONT_SIZE, -1);
-
-                    y -= FONT_HEIGHT;
-                }
-
-                if (options.getProperty("BPS").getValue()) {
-                    final String prefix = convertCase("BPS ");
-                    final float prefixWidth = BOLD_FONT.getStringWidth(prefix, FONT_SIZE);
-
-                    BOLD_FONT.drawGradientStringWithShadow(prefix, x, y, FONT_SIZE, colors.first, colors.second);
-                    REGULAR_FONT.drawStringWithShadow(String.valueOf(MoveUtility.getBlocksPerSecond()), prefixWidth + 2, y, FONT_SIZE, -1);
-
-                    y -= FONT_HEIGHT;
-                }
-
-                if (options.getProperty("FPS").getValue()) {
-                    final String prefix = convertCase("FPS ");
-                    final float prefixWidth = BOLD_FONT.getStringWidth(prefix, FONT_SIZE);
-
-                    BOLD_FONT.drawGradientStringWithShadow(prefix, x, y, FONT_SIZE, colors.first, colors.second);
-                    REGULAR_FONT.drawStringWithShadow(String.valueOf(mc.getCurrentFps()), prefixWidth + 2, y, FONT_SIZE, -1);
-                }
-            });
+            if (options.getProperty("FPS").getValue()) {
+                line(draw, convertCase("FPS "), String.valueOf(mc.getCurrentFps()), x, y, colors);
+            }
+            Draw.zoom(draw, mark, x, scaledHeight - 3, scale);
         }
 
         // Bottom right
@@ -111,8 +89,8 @@ public final class ClientElements implements IOverlayElement {
                         .entrySet()
                         .stream()
                         .sorted((a, b) -> Float.compare(
-                                -REGULAR_FONT.getStringWidth(getStatusEffectString(a.getValue()), FONT_SIZE),
-                                -REGULAR_FONT.getStringWidth(getStatusEffectString(b.getValue()), FONT_SIZE)
+                                -Text.width(FONT, getStatusEffectString(a.getValue()), FONT_SIZE),
+                                -Text.width(FONT, getStatusEffectString(b.getValue()), FONT_SIZE)
                         ))
                         .forEach((entry) -> {
                             final RegistryEntry<StatusEffect> registryEntry = entry.getKey();
@@ -120,12 +98,12 @@ public final class ClientElements implements IOverlayElement {
                             final StatusEffectInstance instance = entry.getValue();
 
                             final String text = getStatusEffectString(instance);
-                            final int textWidth = (int) REGULAR_FONT.getStringWidth(text, FONT_SIZE);
+                            final int textWidth = (int) Text.width(FONT, text, FONT_SIZE);
 
                             final int effectColor = ColorUtility.applyOpacity(effect.getColor(), 255);
-                            final float effectY = (float) y.getAndAdd(-(FONT_HEIGHT + 0.5F));
+                            final float effectY = (float) y.getAndAdd(-(fontHeight + 0.5F));
 
-                            REGULAR_FONT.drawStringWithShadow(text, x - textWidth - 1, effectY, FONT_SIZE, effectColor);
+                            Text.shadow(draw, FONT, text, x - textWidth - 1, effectY, FONT_SIZE, effectColor);
 
                             MinecraftRenderer.addToQueue(() -> {
                                 final Identifier identifier = InGameHud.getEffectTexture(registryEntry);
@@ -137,6 +115,12 @@ public final class ClientElements implements IOverlayElement {
                         });
             }
         }
+    }
+
+    private static void line(final ImDrawList draw, final String prefix, final String value, final float x, final float y, final Pair<Integer, Integer> colors) {
+        final float prefixWidth = Text.width(FONT, prefix, FONT_SIZE);
+        Text.gradient(draw, FONT, prefix, x, y, FONT_SIZE, colors.first, colors.second, true);
+        Text.shadow(draw, FONT, value, prefixWidth + 2, y, FONT_SIZE, -1);
     }
 
     private String getStatusEffectString(final StatusEffectInstance instance) {

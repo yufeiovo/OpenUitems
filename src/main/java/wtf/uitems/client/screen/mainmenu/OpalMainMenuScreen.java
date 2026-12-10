@@ -1,5 +1,6 @@
 package wtf.uitems.client.screen.mainmenu;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -7,14 +8,13 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
-import net.minecraft.text.Text;
-import org.lwjgl.nanovg.NanoVG;
 import wtf.uitems.client.ReleaseInfo;
 import wtf.uitems.client.screen.auth.OpalMicrosoftTokenScreen;
-import wtf.uitems.client.renderer.NVGRenderer;
 import wtf.uitems.client.renderer.background.BackgroundRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.verify.VerifyManager;
 import wtf.uitems.utility.misc.math.MathUtility;
 import wtf.uitems.utility.render.ColorUtility;
@@ -33,8 +33,9 @@ public final class OpalMainMenuScreen extends Screen {
     private static final float BUTTON_HEIGHT = 32.0f;
     private static final float BUTTON_SPACING = 6.0f;
 
-    private static final NVGTextRenderer FONT = FontRepository.getFont("inter-regular");
-    private static final NVGTextRenderer BOLD_FONT = FontRepository.getFont("inter-bold");
+    private static final Font FONT = Font.INTER_REGULAR;
+    private static final Font BOLD_FONT = Font.INTER_BOLD;
+    private static final int CENTER_MIDDLE = Text.CENTER | Text.MIDDLE;
     
     private static final int BG_COLOR = 0xEE111214;
     private static final int BUTTON_BG = 0xFF1E1F22;
@@ -44,7 +45,7 @@ public final class OpalMainMenuScreen extends Screen {
     private long lastTime = System.currentTimeMillis();
 
     public OpalMainMenuScreen() {
-        super(Text.of(ReleaseInfo.NAME + " Main Menu"));
+        super(net.minecraft.text.Text.of(ReleaseInfo.NAME + " Main Menu"));
     }
 
     @Override
@@ -77,14 +78,13 @@ public final class OpalMainMenuScreen extends Screen {
         final int windowWidth = context.getScaledWindowWidth();
         final int windowHeight = context.getScaledWindowHeight();
 
-        // Start NanoVG for background and panel
         BackgroundRenderer.render(context, mouseX, mouseY, delta);
-        
-        if (!NVGRenderer.beginFrame()) return;
+
+        final ImDrawList draw = ImGuiManager.under();
+        if (draw == null) return;
 
         float alpha = animationProgress;
 
-        // Center Panel
         float panelWidth = PANEL_WIDTH;
         float panelHeight = getPanelHeight();
         float panelX = (windowWidth - panelWidth) / 2.0f;
@@ -93,17 +93,15 @@ public final class OpalMainMenuScreen extends Screen {
         final com.ibm.icu.impl.Pair<Integer, Integer> themeColors = ColorUtility.getClientTheme();
         final int themeColor = themeColors.first;
 
-        // Draw Panel Background
-        NVGRenderer.roundedRect(panelX, panelY, panelWidth, panelHeight, 12, ColorUtility.applyOpacity(BG_COLOR, alpha));
-        NVGRenderer.roundedRectOutline(panelX, panelY, panelWidth, panelHeight, 12, 1.0f, ColorUtility.applyOpacity(themeColor, 0.2f * alpha));
+        Draw.rounded(draw, panelX, panelY, panelWidth, panelHeight, 12, ColorUtility.applyOpacity(BG_COLOR, alpha));
+        Draw.outline(draw, panelX, panelY, panelWidth, panelHeight, 12, 1.0f, ColorUtility.applyOpacity(themeColor, 0.2f * alpha));
 
-        // Draw Logo / Title
         float centerX = panelX + panelWidth / 2.0f;
-        float titleWidth = BOLD_FONT.getStringWidth(ReleaseInfo.NAME, 28);
-        BOLD_FONT.drawGradientStringWithShadow(ReleaseInfo.NAME, centerX - titleWidth / 2.0f, panelY + 36, 28, ColorUtility.applyOpacity(themeColors.first, alpha), ColorUtility.applyOpacity(themeColors.second, alpha));
-        FONT.drawString(ReleaseInfo.CHANNEL.toString().toUpperCase(), centerX, panelY + 54, 12, ColorUtility.applyOpacity(ColorUtility.MUTED_COLOR, alpha), false, NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE);
+        float titleWidth = Text.width(BOLD_FONT, ReleaseInfo.NAME, 28);
+        Text.gradient(draw, BOLD_FONT, ReleaseInfo.NAME, centerX - titleWidth / 2.0f, panelY + 36, 28,
+                ColorUtility.applyOpacity(themeColors.first, alpha), ColorUtility.applyOpacity(themeColors.second, alpha), true);
+        Text.draw(draw, FONT, ReleaseInfo.CHANNEL.toString().toUpperCase(), centerX, panelY + 54, 12, ColorUtility.applyOpacity(ColorUtility.MUTED_COLOR, alpha), CENTER_MIDDLE);
 
-        // Draw Buttons
         float startY = panelY + PANEL_TOP_PADDING;
         float buttonWidth = BUTTON_WIDTH;
         float buttonHeight = BUTTON_HEIGHT;
@@ -112,13 +110,10 @@ public final class OpalMainMenuScreen extends Screen {
         for (int i = 0; i < buttons.size(); i++) {
             MenuButton btn = buttons.get(i);
             float btnY = startY + i * (buttonHeight + buttonSpacing);
-            renderButton(btn, panelX + (panelWidth - buttonWidth) / 2.0f, btnY, buttonWidth, buttonHeight, mouseX, mouseY, dt, alpha);
+            renderButton(draw, btn, panelX + (panelWidth - buttonWidth) / 2.0f, btnY, buttonWidth, buttonHeight, mouseX, mouseY, dt, alpha);
         }
 
-        // Draw Version / Footer
-        FONT.drawString("User: " + getDisplayUsername(), centerX, panelY + panelHeight - 30, 10, ColorUtility.applyOpacity(ColorUtility.MUTED_COLOR, alpha), false, NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE);
-
-        NVGRenderer.endFrameAndReset(true);
+        Text.draw(draw, FONT, "User: " + getDisplayUsername(), centerX, panelY + panelHeight - 30, 10, ColorUtility.applyOpacity(ColorUtility.MUTED_COLOR, alpha), CENTER_MIDDLE);
 
         int x = 6;
         int y = 6;
@@ -127,33 +122,30 @@ public final class OpalMainMenuScreen extends Screen {
         int bg = 0x99111114;
         int fg = 0xFFFFFFFF;
         context.fill(x, y, x + w, y + h, bg);
-        context.drawText(mc.textRenderer, Text.of("切换到原版菜单"), x + 6, y + 5, fg, false);
+        context.drawText(mc.textRenderer, net.minecraft.text.Text.of("切换到原版菜单"), x + 6, y + 5, fg, false);
     }
 
-    private void renderButton(MenuButton btn, float x, float y, float width, float height, int mouseX, int mouseY, float dt, float alpha) {
+    private void renderButton(ImDrawList draw, MenuButton btn, float x, float y, float width, float height, int mouseX, int mouseY, float dt, float alpha) {
         final com.ibm.icu.impl.Pair<Integer, Integer> themeColors = ColorUtility.getClientTheme();
         final int themeColor = themeColors.first;
         boolean hovered = mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
         btn.hoverProgress = MathUtility.interpolate(btn.hoverProgress, hovered ? 1.0f : 0.0f, dt * 8.0f);
 
-        int bgColor = ColorUtility.interpolateColors(BUTTON_BG, themeColor, btn.hoverProgress); 
-        
-        // Button Shadow/Glow
+        int bgColor = ColorUtility.interpolateColors(BUTTON_BG, themeColor, btn.hoverProgress);
+
         if (btn.hoverProgress > 0) {
-            NVGRenderer.roundedRect(x - 1, y - 1, width + 2, height + 2, 8, ColorUtility.applyOpacity(themeColor, 0.2f * btn.hoverProgress * alpha));
+            Draw.rounded(draw, x - 1, y - 1, width + 2, height + 2, 8, ColorUtility.applyOpacity(themeColor, 0.2f * btn.hoverProgress * alpha));
         }
 
-        // Base fill
-        NVGRenderer.roundedRect(x, y, width, height, 8, ColorUtility.applyOpacity(bgColor, alpha));
-        // Gradient overlay according to theme
+        Draw.rounded(draw, x, y, width, height, 8, ColorUtility.applyOpacity(bgColor, alpha));
         float gradientAlpha = Math.min(1.0f, 0.6f * btn.hoverProgress) * alpha;
-        NVGRenderer.roundedRectGradient(x, y, width, height, 8,
+        Draw.gradient(draw, x, y, width, height, 8,
                 ColorUtility.applyOpacity(themeColors.first, gradientAlpha),
                 ColorUtility.applyOpacity(themeColors.second, gradientAlpha),
                 0);
-        NVGRenderer.roundedRectOutline(x, y, width, height, 8, 1.0f, ColorUtility.applyOpacity(0x10FFFFFF, alpha));
+        Draw.outline(draw, x, y, width, height, 8, 1.0f, ColorUtility.applyOpacity(0x10FFFFFF, alpha));
 
-        BOLD_FONT.drawString(btn.text, x + width / 2.0f, y + height / 2.0f + 1, 13, ColorUtility.applyOpacity(0xFFFFFFFF, alpha), false, NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE);
+        Text.draw(draw, BOLD_FONT, btn.text, x + width / 2.0f, y + height / 2.0f + 1, 13, ColorUtility.applyOpacity(0xFFFFFFFF, alpha), CENTER_MIDDLE);
     }
 
     @Override

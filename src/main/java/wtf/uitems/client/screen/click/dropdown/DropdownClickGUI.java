@@ -1,5 +1,6 @@
 package wtf.uitems.client.screen.click.dropdown;
 
+import imgui.ImDrawList;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -8,7 +9,6 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 import wtf.uitems.client.feature.module.ModuleCategory;
-import wtf.uitems.client.renderer.NVGRenderer;
 import wtf.uitems.client.screen.click.AbstractClickGui;
 import wtf.uitems.client.screen.click.dropdown.panel.CategoryPanel;
 import wtf.uitems.utility.player.PlayerUtility;
@@ -33,9 +33,7 @@ public final class DropdownClickGUI extends AbstractClickGui {
     }
 
     @Override
-    public void doRender(DrawContext context, int mouseX, int mouseY, float delta) {
-        final boolean frameStarted = NVGRenderer.beginFrame();
-
+    public void doRender(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
         displayingBinds = PlayerUtility.isKeyPressed(GLFW.GLFW_KEY_TAB);
 
         final int categoryAmount = categoryPanelList.size();
@@ -53,11 +51,7 @@ public final class DropdownClickGUI extends AbstractClickGui {
             final float x = startX + i * (width + spacing);
 
             panel.setDimensions(x, y, width, height);
-            panel.render(context, mouseX, mouseY, delta);
-        }
-
-        if (frameStarted) {
-            NVGRenderer.endFrameAndReset(true);
+            panel.render(draw, context, mouseX, mouseY, delta);
         }
     }
 

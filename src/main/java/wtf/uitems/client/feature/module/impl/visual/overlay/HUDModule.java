@@ -1,7 +1,9 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay;
 
-import net.minecraft.util.Colors;
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 import wtf.uitems.client.OpalClient;
 import wtf.uitems.client.feature.helper.impl.render.ScaleProperty;
@@ -25,15 +27,17 @@ import wtf.uitems.client.feature.module.property.impl.bool.BooleanProperty;
 import wtf.uitems.client.feature.module.property.impl.bool.MultipleBooleanProperty;
 import wtf.uitems.client.feature.module.property.impl.mode.ModeProperty;
 import wtf.uitems.client.feature.module.property.impl.number.NumberProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.image.NVGImageRenderer;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Colors;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
+import wtf.uitems.client.renderer.imgui.Text;
+import wtf.uitems.client.renderer.imgui.Textures;
 import wtf.uitems.event.impl.client.PostClientInitializationEvent;
 import wtf.uitems.event.impl.client.PropertyUpdateEvent;
 import wtf.uitems.event.impl.game.PostGameTickEvent;
 import wtf.uitems.event.impl.press.KeyPressEvent;
-import wtf.uitems.event.impl.render.RenderBloomEvent;
 import wtf.uitems.event.impl.render.RenderScreenEvent;
 import wtf.uitems.event.impl.render.ResolutionChangeEvent;
 import wtf.uitems.event.subscriber.Subscribe;
@@ -42,19 +46,15 @@ import wtf.uitems.utility.render.ColorUtility;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.nio.ByteBuffer;
 
 import static wtf.uitems.client.Constants.mc;
-import static org.lwjgl.nanovg.NanoVG.NVG_IMAGE_GENERATE_MIPMAPS;
-import static org.lwjgl.nanovg.NanoVG.NVG_IMAGE_REPEATX;
-import static org.lwjgl.nanovg.NanoVG.NVG_IMAGE_REPEATY;
 
 public final class HUDModule extends Module {
 
     // Theme
     private final ModeProperty<ClientTheme> themeMode = new ModeProperty<>("Theme", ClientTheme.DISCORD, true);
-    public static final ColorProperty primaryColorProperty = new ColorProperty("Primary color", Colors.BLACK);
-    public static final ColorProperty secondaryColorProperty = new ColorProperty("Secondary color", Colors.BLACK);
+    public static final ColorProperty primaryColorProperty = new ColorProperty("Primary color", 0xFF000000);
+    public static final ColorProperty secondaryColorProperty = new ColorProperty("Secondary color", 0xFF000000);
 
     // Minecraft elements
     private final BooleanProperty statusEffectOverlayEnabled = new BooleanProperty("Enabled", false);
@@ -68,11 +68,7 @@ public final class HUDModule extends Module {
     private final BooleanProperty tabListIsland = new BooleanProperty("TabList Island", false);
 
     // Visual effects
-    private final BooleanProperty blurEnabled = new BooleanProperty("Enabled", true).id("blurEnabled");
-    private final BooleanProperty bloomEnabled = new BooleanProperty("Enabled", true).id("bloomEnabled");
-    private final NumberProperty blurRadius = new NumberProperty("Radius", 7, 1, 20, 1).id("blurRadius");
     private final ModeProperty<BlurBackgroundMode> blurBackgroundMode = new ModeProperty<>("Background style", BlurBackgroundMode.BLACK);
-    private final NumberProperty bloomRadius = new NumberProperty("Radius", 7, 1, 20, 1).id("bloomRadius");
 
     // Tab GUI
     private final BooleanProperty tabGuiEnabled = new BooleanProperty("Enabled", false);
@@ -82,8 +78,8 @@ public final class HUDModule extends Module {
 
     private final List<IOverlayElement> elements = new ArrayList<>();
     private static final int WINDOWS_MATERIAL_TEXTURE_SIZE = 64;
-    private static final NVGImageRenderer WINDOWS_MATERIAL_TEXTURE = createWindowsMaterialTexture();
-    
+    private static long materialTexture;
+
     public enum ScaffoldMarkStyle {
         OUTLINE,
         CARD
@@ -180,10 +176,7 @@ public final class HUDModule extends Module {
                 )
         );
         this.addProperties(
-                new GroupProperty("Visual effects",
-                        new GroupProperty("Blur", blurEnabled, blurRadius, blurBackgroundMode),
-                        new GroupProperty("Bloom", bloomEnabled, bloomRadius).hideIf(() -> !blurEnabled.getValue())
-                )
+                new GroupProperty("Visual effects", blurBackgroundMode)
         );
         this.addProperties(
                 new GroupProperty("Tab GUI", tabGuiEnabled, tabGuiGlow)
@@ -238,25 +231,19 @@ public final class HUDModule extends Module {
 
     @Subscribe(priority = -20)
     public void onRenderScreen(RenderScreenEvent event) {
+        final ImDrawList draw = ImGuiManager.under();
+        if (draw == null) {
+            return;
+        }
         for (IOverlayElement element : this.elements) {
             if (element.isActive()) {
-                element.render(event.drawContext(), event.tickDelta(), false);
+                Effects.permit(element.isBloom());
+                element.render(draw, event.drawContext(), event.tickDelta());
             }
         }
+        Effects.permit(true);
         if (tabGuiEnabled.getValue()) {
-            renderTabGUI();
-        }
-    }
-
-    @Subscribe(priority = -20)
-    public void onBloomRender(RenderBloomEvent event) {
-        for (IOverlayElement element : this.elements) {
-            if (element.isActive() && element.isBloom()) {
-                element.render(event.drawContext(), event.tickDelta(), true);
-            }
-        }
-        if (tabGuiEnabled.getValue()) {
-            renderTabGUI();
+            renderTabGUI(draw);
         }
     }
 
@@ -328,21 +315,6 @@ public final class HUDModule extends Module {
         return false;
     }
 
-    public boolean hasBloomContent() {
-        if (!this.isEnabled()) {
-            return false;
-        }
-        if (this.tabGuiEnabled.getValue()) {
-            return true;
-        }
-        for (final IOverlayElement element : this.elements) {
-            if (element.isActive() && element.isBloom()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public boolean isDynamicIslandEnabled() {
         return dynamicIslandEnabled.getValue();
     }
@@ -380,32 +352,57 @@ public final class HUDModule extends Module {
     }
 
     public boolean isBlur() {
-        return blurEnabled.getValue();
+        return Effects.blurEnabled();
     }
 
     public boolean isBloom() {
-        return bloomEnabled.getValue() && isBlur();
-    }
-
-    public int getBlurRadius() {
-        return blurRadius.getValue().intValue();
+        return Effects.bloomEnabled();
     }
 
     public float getBlurSampleOpacity() {
         return blurBackgroundMode.getValue().getSampleOpacity();
     }
 
-    public int getBloomRadius() {
-        return bloomRadius.getValue().intValue();
-    }
-
     public int getBlurBackgroundColor() {
         return blurBackgroundMode.getValue().getBackgroundColor();
     }
 
-    public void renderBlurTextureOverlay(final float x, final float y, final float width, final float height, final float radius) {
+    public void panel(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius) {
+        panel(draw, x, y, width, height, radius, 0);
+    }
+
+    public void panel(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius, final int corners) {
+        backdrop(draw, x, y, width, height, radius, corners);
+        tint(draw, x, y, width, height, radius, corners);
+    }
+
+    public void backdrop(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius) {
+        backdrop(draw, x, y, width, height, radius, 0);
+    }
+
+    public void backdrop(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius, final int corners) {
+        Effects.blur(draw, x, y, x + width, y + height, radius, corners, getBlurSampleOpacity());
+    }
+
+    public void tint(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius) {
+        tint(draw, x, y, width, height, radius, 0);
+    }
+
+    public void tint(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius, final int corners) {
+        final int background = getBlurBackgroundColor();
+        if (background >>> 24 != 0) {
+            draw.addRectFilled(x, y, x + width, y + height, Colors.im(background), radius, corners);
+        }
+        renderBlurTextureOverlay(draw, x, y, width, height, radius, corners);
+    }
+
+    public void renderBlurTextureOverlay(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius) {
+        renderBlurTextureOverlay(draw, x, y, width, height, radius, 0);
+    }
+
+    public void renderBlurTextureOverlay(final ImDrawList draw, final float x, final float y, final float width, final float height, final float radius, final int corners) {
         final BlurBackgroundMode mode = blurBackgroundMode.getValue();
-        if (WINDOWS_MATERIAL_TEXTURE == null || mode.getTextureOpacity() <= 0F) {
+        if (mode.getTextureOpacity() <= 0F) {
             return;
         }
 
@@ -417,18 +414,19 @@ public final class HUDModule extends Module {
         };
 
         if (tintAlpha > 0F) {
-            NVGRenderer.roundedRect(
-                    x, y, width, height, radius,
-                    ColorUtility.applyOpacity(0x05070A, tintAlpha)
-            );
+            draw.addRectFilled(x, y, x + width, y + height, Colors.im(ColorUtility.applyOpacity(0x05070A, tintAlpha)), radius, corners);
         }
 
-        WINDOWS_MATERIAL_TEXTURE.drawRoundedRect(x, y, width, height, radius, mode.getTextureOpacity());
+        if (materialTexture == 0) {
+            materialTexture = Textures.upload(Identifier.of("uitems", "dynamic/windows_material"), createWindowsMaterialTexture(), true, true);
+        }
+        draw.addImageRounded(materialTexture, x, y, x + width, y + height, 0, 0, 1, 1,
+                Colors.im(ColorUtility.applyOpacity(0xFFFFFF, mode.getTextureOpacity())), radius, corners);
     }
 
-    private static NVGImageRenderer createWindowsMaterialTexture() {
+    private static NativeImage createWindowsMaterialTexture() {
         final int size = WINDOWS_MATERIAL_TEXTURE_SIZE;
-        final ByteBuffer buffer = ByteBuffer.allocateDirect(size * size * 4);
+        final NativeImage image = new NativeImage(size, size, false);
 
         for (int y = 0; y < size; y++) {
             final double v = (double) y / size;
@@ -446,42 +444,41 @@ public final class HUDModule extends Module {
                 final int green = 228 + (int) Math.round(cloud * 10D);
                 final int blue = 236 + (int) Math.round(cloud * 8D);
 
-                buffer.put((byte) red);
-                buffer.put((byte) green);
-                buffer.put((byte) blue);
-                buffer.put((byte) alpha);
+                image.setColorArgb(x, y, alpha << 24 | red << 16 | green << 8 | blue);
             }
         }
 
-        buffer.flip();
-        return NVGImageRenderer.fromRgbaData(buffer, size, size, NVG_IMAGE_GENERATE_MIPMAPS | NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY);
+        return image;
     }
 
     public boolean isCustomChatHudEnabled() {
         return this.isEnabled() && this.chatHudElement != null && this.chatHudElement.isActive();
     }
 
-    private void renderTabGUI() {
-        NVGTextRenderer font = FontRepository.getFont("productsans-medium");
+    private void renderTabGUI(ImDrawList draw) {
+        Font font = Font.PRODUCT_SANS_MEDIUM;
         Pair<Integer, Integer> colors = ColorUtility.getClientTheme();
         float x = 10, y = 40, width = 75, panelHeight = 16;
-        renderPanel(x, y, width, panelHeight, ModuleCategory.VALUES.length, colors);
+        final long glow = Effects.beginBloom(draw);
+        renderPanel(draw, x, y, width, panelHeight, ModuleCategory.VALUES.length, colors);
         for (int i = 0; i < ModuleCategory.VALUES.length; i++) {
             float yPos = y + (i * panelHeight);
             boolean isCurrent = (i == tabCategoryIndex);
-            renderTab(x, yPos, width, panelHeight, i, ModuleCategory.VALUES.length, isCurrent, colors);
-            font.drawString(ModuleCategory.VALUES[i].getName(), x + 5, yPos + 11, 8.25F,
+            renderTab(draw, x, yPos, width, panelHeight, i, ModuleCategory.VALUES.length, isCurrent, colors);
+            Text.draw(draw, font, ModuleCategory.VALUES[i].getName(), x + 5, yPos + 11, 8.25F,
                     isCurrent ? -1 : ColorUtility.brighter(ColorUtility.MUTED_COLOR, 0.3F));
         }
         if (tabCategoryExpanded) {
-            renderModules(font, colors, x + width + 7, y, width, panelHeight);
+            renderModules(draw, font, colors, x + width + 7, y, width, panelHeight);
         }
+        Effects.endBloom(draw, glow);
     }
 
-    private void renderPanel(float x, float y, float width, float panelHeight, int itemCount, Pair<Integer, Integer> colors) {
+    private void renderPanel(ImDrawList draw, float x, float y, float width, float panelHeight, int itemCount, Pair<Integer, Integer> colors) {
         float height = panelHeight * itemCount;
         float border = 2;
-        NVGRenderer.roundedRect(x - border, y - border, width + border * 2, height + border * 2, 5.5F, NVGRenderer.BLUR_PAINT);
+        float left = x - border, top = y - border, w = width + border * 2, h = height + border * 2;
+        Effects.blur(draw, left, top, left + w, top + h, 5.5F);
         if (tabGuiGlow.getValue()) {
             final long now = System.currentTimeMillis();
             final float t = (float) ((now % 4000L) / 4000.0);
@@ -490,72 +487,60 @@ public final class HUDModule extends Module {
             final int a2 = (int) (70 + 60 * Math.sin((t + 0.25F) * Math.PI * 2));
             final int c1 = ColorUtility.applyOpacity(colors.first, Math.max(0, Math.min(255, a1)));
             final int c2 = ColorUtility.applyOpacity(colors.second, Math.max(0, Math.min(255, a2)));
-            NVGRenderer.roundedRectGradient(x - border, y - border, width + border * 2, height + border * 2, 5.5F, c1, c2, angle);
-            NVGRenderer.roundedRectGradient(x - border, y - border, width + border * 2, height + border * 2, 5.5F, c2, c1, angle + 110F);
+            Draw.gradient(draw, left, top, w, h, 5.5F, c1, c2, angle);
+            Draw.gradient(draw, left, top, w, h, 5.5F, c2, c1, angle + 110F);
         }
-        NVGRenderer.roundedRect(x - border, y - border, width + border * 2, height + border * 2, 5.5F, 0x80090909);
+        Draw.rounded(draw, left, top, w, h, 5.5F, 0x80090909);
     }
 
-    private void renderTab(float x, float y, float width, float height, int index, int total, boolean isCurrent, Pair<Integer, Integer> colors) {
+    private void renderTab(ImDrawList draw, float x, float y, float width, float height, int index, int total, boolean isCurrent, Pair<Integer, Integer> colors) {
         boolean isFirst = (index == 0), isLast = (index == total - 1);
-        float radius = 4;
-        if (isFirst || isLast) {
-            NVGRenderer.roundedRectVarying(x, y, width, height, isFirst ? radius : 0, isFirst ? radius : 0, isLast ? radius : 0, isLast ? radius : 0, NVGRenderer.BLUR_PAINT);
-            NVGRenderer.roundedRectVarying(x, y, width, height, isFirst ? radius : 0, isFirst ? radius : 0, isLast ? radius : 0, isLast ? radius : 0, 0x80090909);
-        } else {
-            NVGRenderer.rect(x, y, width, height, NVGRenderer.BLUR_PAINT);
-            NVGRenderer.rect(x, y, width, height, 0x80090909);
-        }
+        int corners = Draw.roundingFlags(isFirst, isFirst, isLast, isLast);
+        float radius = isFirst || isLast ? 4 : 0;
+        Effects.blur(draw, x, y, x + width, y + height, radius, corners, 1);
+        draw.addRectFilled(x, y, x + width, y + height, Colors.im(0x80090909), radius, corners);
         if (isCurrent) {
-            renderGradient(x, y, width, height, isFirst, isLast, colors);
+            int startColor = ColorUtility.applyOpacity(colors.first, 0.4F);
+            int endColor = ColorUtility.applyOpacity(colors.second, 0.4F);
+            Draw.gradient(draw, x, y, width, height, isFirst ? 4 : 0, isFirst ? 4 : 0, isLast ? 4 : 0, isLast ? 4 : 0, startColor, endColor, 0);
         }
     }
 
-    private void renderGradient(float x, float y, float width, float height, boolean isFirst, boolean isLast, Pair<Integer, Integer> colors) {
-        int startColor = ColorUtility.applyOpacity(colors.first, 0.4F);
-        int endColor = ColorUtility.applyOpacity(colors.second, 0.4F);
-        if (isFirst || isLast) {
-            NVGRenderer.roundedRectVaryingGradient(x, y, width, height, isFirst ? 4 : 0, isFirst ? 4 : 0, isLast ? 4 : 0, isLast ? 4 : 0, startColor, endColor, 0);
-        } else {
-            NVGRenderer.rectGradient(x, y, width, height, startColor, endColor, 0);
-        }
-    }
-
-    private void renderModules(NVGTextRenderer font, Pair<Integer, Integer> colors, float x, float y, float width, float panelHeight) {
+    private void renderModules(ImDrawList draw, Font font, Pair<Integer, Integer> colors, float x, float y, float width, float panelHeight) {
         ModuleCategory category = ModuleCategory.VALUES[tabCategoryIndex];
         List<Module> modules = OpalClient.getInstance().getModuleRepository().getModulesInCategory(category).stream().toList();
         if (modules.isEmpty()) return;
-        renderPanel(x, y, width, panelHeight, modules.size(), colors);
+        renderPanel(draw, x, y, width, panelHeight, modules.size(), colors);
         for (int i = 0; i < modules.size(); i++) {
             float yPos = y + (i * panelHeight);
             boolean isCurrent = (i == category.getModuleIndex());
-            renderTab(x, yPos, width, panelHeight, i, modules.size(), isCurrent, colors);
-            font.drawString(modules.get(i).getName(), x + 5, yPos + 11, 8.25F,
+            renderTab(draw, x, yPos, width, panelHeight, i, modules.size(), isCurrent, colors);
+            Text.draw(draw, font, modules.get(i).getName(), x + 5, yPos + 11, 8.25F,
                     isCurrent ? -1 : ColorUtility.brighter(ColorUtility.MUTED_COLOR, 0.3F));
             if (isCurrent && modules.get(i).isExpanded()) {
-                renderProperties(font, colors, x + width + 7, y, panelHeight, modules.get(i));
+                renderProperties(draw, font, colors, x + width + 7, y, panelHeight, modules.get(i));
             }
         }
     }
 
-    private void renderProperties(NVGTextRenderer font, Pair<Integer, Integer> colors, float x, float y, float panelHeight, Module module) {
+    private void renderProperties(ImDrawList draw, Font font, Pair<Integer, Integer> colors, float x, float y, float panelHeight, Module module) {
         List<Property<?>> properties = module.getPropertyList();
         if (properties.isEmpty()) return;
         double maxLength = 0;
         for (final Property<?> p : properties) {
-            final double l = font.getStringWidth(p.getName() + ": " + getPropertyValue(p), 8.25F);
+            final double l = Text.width(font, p.getName() + ": " + getPropertyValue(p), 8.25F);
             if (l > maxLength) maxLength = l;
         }
-        renderPanel(x, y, (float) (maxLength + 12.5F), panelHeight, properties.size(), colors);
+        renderPanel(draw, x, y, (float) (maxLength + 12.5F), panelHeight, properties.size(), colors);
         for (int i = 0; i < properties.size(); i++) {
             float yPos = y + (i * panelHeight);
             boolean isCurrent = (i == module.getPropertyIndex());
-            renderTab(x, yPos, (float) (maxLength + 12.5F), panelHeight, i, properties.size(), isCurrent, Pair.of(ColorUtility.darker(colors.first, properties.get(i).isFocused() ? 0.35F : 0), ColorUtility.darker(colors.second, properties.get(i).isFocused() ? 0.35F : 0)));
+            renderTab(draw, x, yPos, (float) (maxLength + 12.5F), panelHeight, i, properties.size(), isCurrent, Pair.of(ColorUtility.darker(colors.first, properties.get(i).isFocused() ? 0.35F : 0), ColorUtility.darker(colors.second, properties.get(i).isFocused() ? 0.35F : 0)));
             String propertyName = properties.get(i).getName() + ": ";
             float textX = x + 5;
-            font.drawString(propertyName, textX, yPos + 11, 8.25F, isCurrent ? -1 : ColorUtility.brighter(ColorUtility.MUTED_COLOR, 0.3F));
-            font.drawString(getPropertyValue(properties.get(i)), textX + font.getStringWidth(propertyName, 8.25F), yPos + 11, 8.25F,
-                    isCurrent ? -1 : ColorUtility.brighter(ColorUtility.MUTED_COLOR, 0.3F));
+            int textColor = isCurrent ? -1 : ColorUtility.brighter(ColorUtility.MUTED_COLOR, 0.3F);
+            float valueX = Text.draw(draw, font, propertyName, textX, yPos + 11, 8.25F, textColor);
+            Text.draw(draw, font, getPropertyValue(properties.get(i)), valueX, yPos + 11, 8.25F, textColor);
         }
     }
 

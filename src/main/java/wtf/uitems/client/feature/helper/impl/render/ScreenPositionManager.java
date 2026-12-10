@@ -1,12 +1,14 @@
 package wtf.uitems.client.feature.helper.impl.render;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.util.Window;
 import org.lwjgl.glfw.GLFW;
 import wtf.uitems.client.feature.helper.IHelper;
 import wtf.uitems.client.feature.module.Module;
 import wtf.uitems.client.feature.module.property.impl.ScreenPositionProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
 import wtf.uitems.event.EventDispatcher;
 import wtf.uitems.event.impl.render.RenderScreenEvent;
 import wtf.uitems.event.subscriber.Subscribe;
@@ -40,6 +42,11 @@ public final class ScreenPositionManager implements IHelper {
             return;
         }
 
+        final ImDrawList draw = ImGuiManager.under();
+        if (draw == null) {
+            return;
+        }
+
         final double mouseX = event.mouseX();
         final double mouseY = event.mouseY();
 
@@ -64,11 +71,7 @@ public final class ScreenPositionManager implements IHelper {
             final float height = property.getHeight();
 
             if (HoverUtility.isHovering(scaledX, scaledY, width, height, mouseX, mouseY)) {
-                NVGRenderer.roundedRect(
-                        scaledX - 2, scaledY - 2,
-                        width + 4, height + 4,
-                        6, ColorUtility.applyOpacity(0xFF000000, 0.2F)
-                );
+                Draw.rounded(draw, scaledX - 2, scaledY - 2, width + 4, height + 4, 6, ColorUtility.applyOpacity(0xFF000000, 0.2F));
             }
         });
 
@@ -78,9 +81,9 @@ public final class ScreenPositionManager implements IHelper {
 
         if (this.dragging) {
             final int gridLineColor = ColorUtility.applyOpacity(-1, 0.5F);
-            NVGRenderer.rectOutline(0, 0, scaledWidth, scaledHeight, 1, gridLineColor);
-            NVGRenderer.rect(0, scaledHeight / 2.F - 0.5F, scaledWidth, 1, gridLineColor);
-            NVGRenderer.rect(scaledWidth / 2.F - 1, 0, 1, scaledHeight, gridLineColor);
+            Draw.frame(draw, 0, 0, scaledWidth, scaledHeight, 1, gridLineColor);
+            Draw.rect(draw, 0, scaledHeight / 2.F - 0.5F, scaledWidth, 1, gridLineColor);
+            Draw.rect(draw, scaledWidth / 2.F - 1, 0, 1, scaledHeight, gridLineColor);
         }
     }
 

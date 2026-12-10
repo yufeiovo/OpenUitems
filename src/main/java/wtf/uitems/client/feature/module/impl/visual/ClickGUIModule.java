@@ -14,7 +14,6 @@ import wtf.uitems.client.screen.click.dropdown.DropdownClickGUI;
 import wtf.uitems.client.screen.click.jello.JelloClickGUI;
 import wtf.uitems.client.screen.click.modern.ModernClickGUI;
 import wtf.uitems.event.impl.game.PreGameTickEvent;
-import wtf.uitems.event.impl.render.RenderBloomEvent;
 import wtf.uitems.event.subscriber.Subscribe;
 import wtf.uitems.utility.player.PlayerUtility;
 
@@ -52,13 +51,6 @@ public final class ClickGUIModule extends Module {
             } else {
                 PlayerUtility.updateMovementKeyStates();
             }
-        }
-    }
-
-    @Subscribe
-    public void onBloomRender(final RenderBloomEvent event) {
-        if (mc.currentScreen instanceof AbstractClickGui clickGui) {
-            clickGui.doRender(event.drawContext(), -1, -1, event.tickDelta());
         }
     }
 

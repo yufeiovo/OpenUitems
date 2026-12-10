@@ -141,7 +141,6 @@ public abstract class MinecraftClientMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/option/KeyBinding;unpressAll()V", shift = At.Shift.AFTER)
     )
     private void hookSetScreen(Screen screen, CallbackInfo ci) {
-        wtf.uitems.client.renderer.shader.ShaderFramebuffer.markBlurDirty();
         if (OpalClient.getInstance().isPostInitialization()) {
             final InventoryMoveModule inventoryMove = OpalClient.getInstance().getModuleRepository().getModule(InventoryMoveModule.class);
             if (inventoryMove.isEnabled() && !inventoryMove.isBlocked()) {

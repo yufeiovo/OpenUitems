@@ -1,20 +1,18 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property.impl;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.property.impl.mode.ModeProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyPanel;
 import wtf.uitems.utility.misc.HoverUtility;
 import wtf.uitems.utility.render.ClientTheme;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
-
-import static org.lwjgl.nanovg.NanoVG.NVG_ALIGN_CENTER;
-import static org.lwjgl.nanovg.NanoVG.NVG_ALIGN_MIDDLE;
 
 public final class ModePropertyComponent extends PropertyPanel<ModeProperty<?>> {
 
@@ -29,135 +27,121 @@ public final class ModePropertyComponent extends PropertyPanel<ModeProperty<?>> 
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
+        super.render(draw, context, mouseX, mouseY, delta);
 
         expandAnimation.run(expanded ? 1 : 0);
 
-        final NVGTextRenderer font = FontRepository.getFont("productsans-medium");
-        final NVGTextRenderer fontBold = FontRepository.getFont("productsans-bold");
+        final Font font = Font.PRODUCT_SANS_MEDIUM;
+        final Font fontBold = Font.PRODUCT_SANS_BOLD;
 
         if (PropertyPanel.isJelloStyle()) {
             final int visibleModes = getVisibleModeCount();
             final float expandedHeight = visibleModes * JELLO_ROW_HEIGHT * expandAnimation.getValue();
             setHeight(JELLO_ROW_HEIGHT + expandedHeight);
 
-            final NVGTextRenderer labelFont = FontRepository.getFont("productsans-regular");
+            final Font labelFont = Font.PRODUCT_SANS_REGULAR;
             final float controlX = x + width - JELLO_CONTROL_WIDTH;
             final float controlY = y;
             final float totalHeight = JELLO_ROW_HEIGHT + expandedHeight;
 
-            labelFont.drawString(getProperty().getName(), x, y + 14F, 9F, 0xFF3F3F3F);
+            Text.draw(draw, labelFont, getProperty().getName(), x, y + 14F, 9F, 0xFF3F3F3F);
 
             if (expandAnimation.getValue() > 0.001F) {
-                NVGRenderer.dropShadow(controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight, 6F, 14F, 0F, ColorUtility.applyOpacity(0x000000, 0.08F * expandAnimation.getValue()));
-                NVGRenderer.roundedRect(controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight, 6F, ColorUtility.applyOpacity(0xFFFFFF, 0.5F));
-                NVGRenderer.roundedRectOutline(controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight, 6F, 0.6F, ColorUtility.applyOpacity(0x000000, 0.06F));
+                Draw.softShadow(draw, controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight, 6F, 14F, 0F, ColorUtility.applyOpacity(0x000000, 0.08F * expandAnimation.getValue()));
+                Draw.rounded(draw, controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight, 6F, ColorUtility.applyOpacity(0xFFFFFF, 0.5F));
+                Draw.outline(draw, controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight, 6F, 0.6F, ColorUtility.applyOpacity(0x000000, 0.06F));
             }
 
             final String valueText = getProperty().getValue().toString();
-            labelFont.drawString(valueText, controlX + 10F, y + 14F, 8F, 0xFF8F8F8F);
+            Text.draw(draw, labelFont, valueText, controlX + 10F, y + 14F, 8F, 0xFF8F8F8F);
             if (getProperty().isTheme()) {
-                final ClientTheme selectedTheme = ClientTheme.valueOf(getProperty().getValue().name());
-                final Pair<Integer, Integer> colors = selectedTheme.getColors();
-                final float valueWidth = labelFont.getStringWidth(valueText, 8F);
+                final Pair<Integer, Integer> colors = ClientTheme.valueOf(getProperty().getValue().name()).getColors();
+                final float valueWidth = Text.width(labelFont, valueText, 8F);
                 final float colorX = Math.min(controlX + 10F + valueWidth + 8F, controlX + JELLO_CONTROL_WIDTH - 34F);
-                NVGRenderer.roundedRect(colorX, y + 8.7F, 7F, 7F, 2.5F, colors.first);
-                NVGRenderer.roundedRect(colorX + 9F, y + 8.7F, 7F, 7F, 2.5F, colors.second);
+                Draw.rounded(draw, colorX, y + 8.7F, 7F, 7F, 2.5F, colors.first);
+                Draw.rounded(draw, colorX + 9F, y + 8.7F, 7F, 7F, 2.5F, colors.second);
             }
-            FontRepository.getFont("productsans-regular").drawString(">", controlX + JELLO_CONTROL_WIDTH - 12F, y + 11.9F, 10F, 0xFFC3C3C3, false, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+            Text.draw(draw, labelFont, ">", controlX + JELLO_CONTROL_WIDTH - 12F, y + 11.9F, 10F, 0xFFC3C3C3, Text.CENTER | Text.MIDDLE);
 
             if (visibleModes > 0) {
-                NVGRenderer.scissor(controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight, () -> {
-                    float optionY = y + JELLO_ROW_HEIGHT;
-                    for (final Enum<?> mode : getProperty().getValues()) {
-                        if (mode == null || mode == getProperty().getValue()) {
-                            continue;
-                        }
-
-                        final float alpha = expandAnimation.getValue();
-                        if (HoverUtility.isHovering(controlX, optionY, JELLO_CONTROL_WIDTH, JELLO_ROW_HEIGHT, mouseX, mouseY)) {
-                            NVGRenderer.roundedRect(controlX + 3F, optionY + 2F, JELLO_CONTROL_WIDTH - 6F, JELLO_ROW_HEIGHT - 4F, 4F, ColorUtility.applyOpacity(0x000000, 0.035F * alpha));
-                        }
-
-                        labelFont.drawString(mode.toString(), controlX + 10F, optionY + 14F, 8F, ColorUtility.applyOpacity(0xFF9A9A9A, alpha));
-                        if (getProperty().isTheme()) {
-                            final ClientTheme selectedTheme = ClientTheme.valueOf(mode.name());
-                            final Pair<Integer, Integer> colors = selectedTheme.getColors();
-                            final float valueWidth = labelFont.getStringWidth(mode.toString(), 8F);
-                            final float colorX = Math.min(controlX + 10F + valueWidth + 8F, controlX + JELLO_CONTROL_WIDTH - 34F);
-                            NVGRenderer.roundedRect(colorX, optionY + 8.7F, 7F, 7F, 2.5F, ColorUtility.applyOpacity(colors.first, alpha));
-                            NVGRenderer.roundedRect(colorX + 9F, optionY + 8.7F, 7F, 7F, 2.5F, ColorUtility.applyOpacity(colors.second, alpha));
-                        }
-                        optionY += JELLO_ROW_HEIGHT;
+                Draw.clip(draw, controlX, controlY, JELLO_CONTROL_WIDTH, totalHeight);
+                final float alpha = expandAnimation.getValue();
+                float optionY = y + JELLO_ROW_HEIGHT;
+                for (final Enum<?> mode : getProperty().getValues()) {
+                    if (mode == null || mode == getProperty().getValue()) {
+                        continue;
                     }
-                });
+
+                    if (HoverUtility.isHovering(controlX, optionY, JELLO_CONTROL_WIDTH, JELLO_ROW_HEIGHT, mouseX, mouseY)) {
+                        Draw.rounded(draw, controlX + 3F, optionY + 2F, JELLO_CONTROL_WIDTH - 6F, JELLO_ROW_HEIGHT - 4F, 4F, ColorUtility.applyOpacity(0x000000, 0.035F * alpha));
+                    }
+
+                    Text.draw(draw, labelFont, mode.toString(), controlX + 10F, optionY + 14F, 8F, ColorUtility.applyOpacity(0xFF9A9A9A, alpha));
+                    if (getProperty().isTheme()) {
+                        final Pair<Integer, Integer> colors = ClientTheme.valueOf(mode.name()).getColors();
+                        final float valueWidth = Text.width(labelFont, mode.toString(), 8F);
+                        final float colorX = Math.min(controlX + 10F + valueWidth + 8F, controlX + JELLO_CONTROL_WIDTH - 34F);
+                        Draw.rounded(draw, colorX, optionY + 8.7F, 7F, 7F, 2.5F, ColorUtility.applyOpacity(colors.first, alpha));
+                        Draw.rounded(draw, colorX + 9F, optionY + 8.7F, 7F, 7F, 2.5F, ColorUtility.applyOpacity(colors.second, alpha));
+                    }
+                    optionY += JELLO_ROW_HEIGHT;
+                }
+                Draw.unclip(draw);
             }
             return;
         }
 
-        font.drawString(getProperty().getName(), x + 5, y + 9.5F, 7, getTitleColor());
+        Text.draw(draw, font, getProperty().getName(), x + 5, y + 9.5F, 7, getTitleColor());
 
         final float padding = 2;
 
         final float rectX = x + 3;
         final float rectY = y + padding + 11.5F;
         final float rectWidth = width - 5 - padding;
-        if (PropertyPanel.modernStyle) {
-        } else if (PropertyPanel.isJelloStyle()) {
-            NVGRenderer.roundedRect(rectX, rectY, rectWidth, height - padding - (32 - DEFAULT_HEIGHT), 4, getFieldBackgroundColor());
-            NVGRenderer.roundedRectOutline(rectX, rectY, rectWidth, height - padding - (32 - DEFAULT_HEIGHT), 4, 0.8F, getFieldOutlineColor());
-        } else {
-            NVGRenderer.roundedRect(rectX, rectY, rectWidth, height - padding - (32 - DEFAULT_HEIGHT), 4, ColorUtility.applyOpacity(0xff000000, 0.25F));
+        final float rectHeight = height - padding - (32 - DEFAULT_HEIGHT);
+        if (!PropertyPanel.modernStyle) {
+            Draw.rounded(draw, rectX, rectY, rectWidth, rectHeight, 4, ColorUtility.applyOpacity(0xff000000, 0.25F));
         }
-        fontBold.drawString(getProperty().getValue().toString(), rectX + 4, rectY + 10, 7, PropertyPanel.isJelloStyle() ? getValueColor() : -1);
+        Text.draw(draw, fontBold, getProperty().getValue().toString(), rectX + 4, rectY + 10, 7, -1);
 
         if (getProperty().isTheme()) {
-            final ClientTheme selectedTheme = ClientTheme.valueOf(getProperty().getValue().name());
+            final Pair<Integer, Integer> colors = ClientTheme.valueOf(getProperty().getValue().name()).getColors();
+            final float valueWidth = Text.width(fontBold, getProperty().getValue().toString(), 7);
 
-            final Pair<Integer, Integer> colors = selectedTheme.getColors();
-            final float valueWidth = fontBold.getStringWidth(getProperty().getValue().toString(), 7);
-
-            NVGRenderer.roundedRect(rectX + valueWidth + 7, rectY + 4F, 7, 7, 2, colors.first);
-            NVGRenderer.roundedRect(rectX + valueWidth + 16, rectY + 4F, 7, 7, 2, colors.second);
+            Draw.rounded(draw, rectX + valueWidth + 7, rectY + 4F, 7, 7, 2, colors.first);
+            Draw.rounded(draw, rectX + valueWidth + 16, rectY + 4F, 7, 7, 2, colors.second);
         }
 
         final String expandIcon = "\ue5cf";
-        final NVGTextRenderer iconFont = FontRepository.getFont("materialicons-regular");
         final float iconSize = 9;
-        final float iconWidth = iconFont.getStringWidth(expandIcon, iconSize);
-        NVGRenderer.rotate(
-                expandAnimation.getValue() * 180,
-                rectX + rectWidth - 12,
-                rectY + 2.5F,
-                iconWidth,
-                iconSize,
-                () -> iconFont.drawString("\ue5cf", 0, 0, iconSize, -1, false, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        );
+        final float iconWidth = Text.width(Font.MATERIAL_ICONS, expandIcon, iconSize);
+        final float iconX = rectX + rectWidth - 12 + iconWidth / 2F;
+        final float iconY = rectY + 2.5F + iconSize / 2F;
+        final int mark = Draw.mark(draw);
+        Text.draw(draw, Font.MATERIAL_ICONS, expandIcon, iconX, iconY, iconSize, -1, Text.CENTER | Text.MIDDLE);
+        Draw.turn(draw, mark, iconX, iconY, expandAnimation.getValue() * 180);
 
-        NVGRenderer.scissor(rectX, rectY, rectWidth, height - padding - (32 - DEFAULT_HEIGHT), () -> {
-            int addedHeight = 0;
-            if (expandAnimation.getValue() > 0) {
-                for (final Enum<?> mode : getProperty().getValues()) {
-                    if (mode == null || mode == getProperty().getValue()) continue;
+        int addedHeight = 0;
+        if (expandAnimation.getValue() > 0) {
+            Draw.clip(draw, rectX, rectY, rectWidth, rectHeight);
+            for (final Enum<?> mode : getProperty().getValues()) {
+                if (mode == null || mode == getProperty().getValue()) continue;
 
-                        font.drawString(mode.toString(), rectX + 4, rectY + 9.5F + 13 + addedHeight, 7, PropertyPanel.isJelloStyle() ? getValueColor() : -1);
+                Text.draw(draw, font, mode.toString(), rectX + 4, rectY + 9.5F + 13 + addedHeight, 7, -1);
 
-                    if (getProperty().isTheme()) {
-                        final ClientTheme selectedTheme = ClientTheme.valueOf(mode.name());
-
-                        final Pair<Integer, Integer> colors = selectedTheme.getColors();
-
-                        NVGRenderer.roundedRect(rectX + width - 5 - padding - 20.5F, rectY + 3.5F + 13 + addedHeight, 7, 7, 2.5F, colors.first);
-                        NVGRenderer.roundedRect(rectX + width - 5 - padding - 12, rectY + 3.5F + 13 + addedHeight, 7, 7, 2.5F, colors.second);
-                    }
-
-                    addedHeight += 13;
+                if (getProperty().isTheme()) {
+                    final Pair<Integer, Integer> colors = ClientTheme.valueOf(mode.name()).getColors();
+                    Draw.rounded(draw, rectX + width - 5 - padding - 20.5F, rectY + 3.5F + 13 + addedHeight, 7, 7, 2.5F, colors.first);
+                    Draw.rounded(draw, rectX + width - 5 - padding - 12, rectY + 3.5F + 13 + addedHeight, 7, 7, 2.5F, colors.second);
                 }
-            }
 
-            setHeight(32 + addedHeight * expandAnimation.getValue());
-        });
+                addedHeight += 13;
+            }
+            Draw.unclip(draw);
+        }
+
+        setHeight(32 + addedHeight * expandAnimation.getValue());
     }
 
     @Override

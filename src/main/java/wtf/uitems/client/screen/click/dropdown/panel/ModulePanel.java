@@ -1,6 +1,7 @@
 package wtf.uitems.client.screen.click.dropdown.panel;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.utility.KeyInput;
 import net.minecraft.util.Formatting;
@@ -9,9 +10,10 @@ import wtf.uitems.client.OpalClient;
 import wtf.uitems.client.binding.repository.BindRepository;
 import wtf.uitems.client.binding.type.InputType;
 import wtf.uitems.client.feature.module.Module;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.component.OpalPanelComponent;
 import wtf.uitems.client.screen.click.dropdown.DropdownClickGUI;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyProvider;
@@ -21,9 +23,6 @@ import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
 
 import java.util.Optional;
-
-import static org.lwjgl.nanovg.NanoVG.NVG_ALIGN_CENTER;
-import static org.lwjgl.nanovg.NanoVG.NVG_ALIGN_MIDDLE;
 
 public final class ModulePanel extends OpalPanelComponent {
 
@@ -53,44 +52,41 @@ public final class ModulePanel extends OpalPanelComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
         handleAnimations(mouseX, mouseY);
 
         final int baseColor = 0xff1e1e2d;
 
-        final String font = module.isEnabled() ? "productsans-bold" : "productsans-medium";
+        final Font font = module.isEnabled() ? Font.PRODUCT_SANS_BOLD : Font.PRODUCT_SANS_MEDIUM;
 
         final Pair<Integer, Integer> colors = ColorUtility.getClientTheme();
+        final int from = ColorUtility.applyOpacity(colors.first, toggleAnimation.getValue());
+        final int to = ColorUtility.applyOpacity(colors.second, toggleAnimation.getValue());
         if (!lastModule) {
-            NVGRenderer.rect(x, y, width, height, NVGRenderer.BLUR_PAINT);
-            NVGRenderer.rect(x, y, width, height, ColorUtility.applyOpacity(baseColor, 0.7F));
-
-            NVGRenderer.rectGradient(x, y, width, height, ColorUtility.applyOpacity(colors.first, toggleAnimation.getValue()), ColorUtility.applyOpacity(colors.second, toggleAnimation.getValue()), 0);
+            Effects.blur(draw, x, y, x + width, y + height, 0);
+            Draw.rect(draw, x, y, width, height, ColorUtility.applyOpacity(baseColor, 0.7F));
+            Draw.gradient(draw, x, y, width, height, 0, from, to, 0);
         } else {
-            NVGRenderer.roundedRectVarying(x, y, width, height, 0, 0, 5, 5, NVGRenderer.BLUR_PAINT);
-            NVGRenderer.roundedRectVarying(x, y, width, height, 0, 0, 5, 5, ColorUtility.applyOpacity(baseColor, 0.7F));
-
-            NVGRenderer.roundedRectVaryingGradient(x, y, width, height, 0, 0, 5, 5, ColorUtility.applyOpacity(colors.first, toggleAnimation.getValue()), ColorUtility.applyOpacity(colors.second, toggleAnimation.getValue()), 0);
+            Effects.blur(draw, x, y, x + width, y + height, 5, BOTTOM, 1);
+            Draw.rounded(draw, x, y, width, height, 0, 0, 5, 5, ColorUtility.applyOpacity(baseColor, 0.7F));
+            Draw.gradient(draw, x, y, width, height, 0, 0, 5, 5, from, to, 0);
         }
 
-        NVGRenderer.scissor(x, y, width, height, () -> {
+        Draw.clip(draw, x, y, width, height);
+        {
             final int color = module.isEnabled() ? -1 : ColorUtility.darker(-1, 0.2F);
 
-            FontRepository.getFont(font).drawString(module.getName(), x + 6, y + 12.5F, 8, color);
+            Text.draw(draw, font, module.getName(), x + 6, y + 12.5F, 8, color);
 
             if (propertyProvider.isHasProperties() && !selectingBind && !DropdownClickGUI.displayingBinds) {
                 final String expandIcon = "\ue5cf";
-                final NVGTextRenderer iconFont = FontRepository.getFont("materialicons-regular");
                 final float iconSize = 12;
-                final float iconWidth = iconFont.getStringWidth(expandIcon, iconSize);
-                NVGRenderer.rotate(
-                        expandAnimation.getValue() * 180,
-                        x + width - 17,
-                        y + 4,
-                        iconWidth,
-                        iconSize,
-                        () -> iconFont.drawString("\ue5cf", 0, 0, iconSize, color, false, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-                );
+                final float iconWidth = Text.width(Font.MATERIAL_ICONS, expandIcon, iconSize);
+                final float iconX = x + width - 17 + iconWidth / 2F;
+                final float iconY = y + 4 + iconSize / 2F;
+                final int mark = Draw.mark(draw);
+                Text.draw(draw, Font.MATERIAL_ICONS, expandIcon, iconX, iconY, iconSize, color, Text.CENTER | Text.MIDDLE);
+                Draw.turn(draw, mark, iconX, iconY, expandAnimation.getValue() * 180);
             }
 
             final Optional<Pair<Integer, InputType>> bind = bindRepository.getBindingService().getKeyFromBindable(module);
@@ -104,17 +100,20 @@ public final class ModulePanel extends OpalPanelComponent {
             }
 
             if (keyString != null) {
-                FontRepository.getFont("productsans-medium").drawString(keyString, x + width - FontRepository.getFont(font).getStringWidth(keyString, 7) - 5, y + 12, 7, -1);
+                Text.draw(draw, Font.PRODUCT_SANS_MEDIUM, keyString, x + width - Text.width(font, keyString, 7) - 5, y + 12, 7, -1);
             }
 
-            if (expandAnimation.isFinished() && !isExpanded()) return;
-
-            propertyProvider.setX(x);
-            propertyProvider.setY(y + 20);
-            propertyProvider.setWidth(width);
-            propertyProvider.render(context, mouseX, mouseY, delta);
-        });
+            if (!expandAnimation.isFinished() || isExpanded()) {
+                propertyProvider.setX(x);
+                propertyProvider.setY(y + 20);
+                propertyProvider.setWidth(width);
+                propertyProvider.render(draw, context, mouseX, mouseY, delta);
+            }
+        }
+        Draw.unclip(draw);
     }
+
+    private static final int BOTTOM = Draw.roundingFlags(false, false, true, true);
 
     private void handleAnimations(final float mouseX, final float mouseY) {
         final float hoverFactor = HoverUtility.isHovering(x, y, width, height - (isExpanded() ? propertyProvider.getExtraHeight() : 0), mouseX, mouseY) ? 0.7F : 0;

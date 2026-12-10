@@ -1,5 +1,6 @@
 package wtf.uitems.client.feature.module.impl.visual.esp;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.component.type.AttributeModifierSlot;
@@ -22,11 +23,11 @@ import wtf.uitems.client.feature.module.Module;
 import wtf.uitems.client.feature.module.ModuleCategory;
 import wtf.uitems.client.feature.module.property.impl.bool.MultipleBooleanProperty;
 import wtf.uitems.client.renderer.MinecraftRenderer;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
 import wtf.uitems.client.socket.ClientSocket;
-import wtf.uitems.event.impl.render.RenderBloomEvent;
 import wtf.uitems.event.impl.render.RenderScreenEvent;
 import wtf.uitems.event.subscriber.Subscribe;
 import wtf.uitems.utility.player.BlockUtility;
@@ -43,16 +44,14 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.UUID;
 
-import static org.lwjgl.nanovg.NanoVG.nvgShapeAntiAlias;
-import static wtf.uitems.client.renderer.NVGRenderer.getContext;
 import static wtf.uitems.client.Constants.mc;
 
 public final class ESPModule extends Module {
 
     private final ESPSettings settings = new ESPSettings(this);
 
-    private static final NVGTextRenderer NAMETAG_FONT = FontRepository.getFont("Mifont");
-    private static final NVGTextRenderer ICON_FONT = FontRepository.getFont("materialicons-regular");
+    private static final Font NAMETAG_FONT = Font.MIFONT;
+    private static final Font ICON_FONT = Font.MATERIAL_ICONS;
     private static final DecimalFormat HEALTH_DF = new DecimalFormat("0.#");
     private static final float NAMETAG_FONT_SIZE = 5;
     private static final long DISPLAY_NAME_CACHE_MS = 1000L;
@@ -65,16 +64,18 @@ public final class ESPModule extends Module {
 
     @Subscribe
     public void onRenderScreen(final RenderScreenEvent event) {
-        this.render(event.drawContext(), event.tickDelta());
+        final ImDrawList draw = ImGuiManager.under();
+        if (draw == null) {
+            return;
+        }
+        final long glow = Effects.beginBloom(draw);
+        this.render(draw, event.drawContext(), event.tickDelta());
+        if (settings.getBloom()) {
+            Effects.endBloom(draw, glow);
+        }
     }
 
-    @Subscribe
-    public void onBloomRender(final RenderBloomEvent event) {
-        if (settings.getBloom())
-            this.render(event.drawContext(), event.tickDelta());
-    }
-
-    private void render(final DrawContext drawContext, final float tickDelta) {
+    private void render(final ImDrawList draw, final DrawContext drawContext, final float tickDelta) {
         final Frustum frustum = FrustumHelper.get();
 
         if(frustum == null) {
@@ -100,12 +101,12 @@ public final class ESPModule extends Module {
             final LivingEntity entity = target.getEntity();
 
             if (frustum.isVisible(entity.getBoundingBox())) {
-                renderBoxIn2D(drawContext, entity, tickDelta);
+                renderBoxIn2D(draw, drawContext, entity, tickDelta);
             }
         }
     }
 
-    private void renderBoxIn2D(final DrawContext drawContext, final LivingEntity entity, final float tickDelta) {
+    private void renderBoxIn2D(final ImDrawList draw, final DrawContext drawContext, final LivingEntity entity, final float tickDelta) {
         final Vector4d projection = ESPUtility.getEntityPositionsOn2D(entity, tickDelta);
 
         final float x = (float) projection.x;
@@ -115,70 +116,41 @@ public final class ESPModule extends Module {
 
         final float thickness = 0.5F;
 
-        nvgShapeAntiAlias(getContext(), false);
-
         if (settings.getBox()) {
-            renderFullBox(x, y, w, h, thickness, ColorUtility.applyOpacity(entity.getTeamColorValue(), 1F));
+            renderFullBox(draw, x, y, w, h, thickness, ColorUtility.applyOpacity(entity.getTeamColorValue(), 1F));
         }
 
         if (settings.getHealthBar()) {
-            renderHealthBar(x, y, w, h, thickness, entity.getHealth() / entity.getMaxHealth());
+            renderHealthBar(draw, x, y, h, thickness, entity.getHealth() / entity.getMaxHealth());
         }
-
-        nvgShapeAntiAlias(getContext(), true);
 
         if (settings.areNameTagsEnabled()) {
-            renderNameTag(drawContext, entity, x, y, w);
+            renderNameTag(draw, drawContext, entity, x, y, w);
         }
     }
 
-    private void renderHealthBar(final float x, final float y, final float w, final float h, final float thickness, final float healthValue) {
+    private void renderHealthBar(final ImDrawList draw, final float x, final float y, final float h, final float thickness, final float healthValue) {
+        final float barY = y + (h - (h * healthValue));
+        final float barH = h * healthValue;
         if (settings.getHealthBarStroke()) {
-            NVGRenderer.rectStroke(
-                    x - (thickness * 2) - 0.5F - (settings.getBox() && settings.getBoxStroke() ? 0.5F : 0),
-                    y + (h - (h * healthValue)),
-                    thickness,
-                    h * healthValue,
-                    thickness,
-                    0xff00ff00,
-                    0xff000000
-            );
+            final float barX = x - (thickness * 2) - 0.5F - (settings.getBox() && settings.getBoxStroke() ? 0.5F : 0);
+            Draw.rect(draw, barX - thickness, barY - thickness, thickness * 3, barH + thickness * 2, 0xff000000);
+            Draw.rect(draw, barX, barY, thickness, barH, 0xff00ff00);
         } else {
-            NVGRenderer.rect(
-                    x - thickness - 0.5F - (settings.getBox() && settings.getBoxStroke() ? 0.5F : 0),
-                    y + (h - (h * healthValue)),
-                    thickness,
-                    h * healthValue,
-                    0xff00ff00
-            );
+            final float barX = x - thickness - 0.5F - (settings.getBox() && settings.getBoxStroke() ? 0.5F : 0);
+            Draw.rect(draw, barX, barY, thickness, barH, 0xff00ff00);
         }
     }
 
-    private void renderFullBox(final float x, final float y, final float w, final float h, final float thickness, final int color) {
-        if (!settings.getBoxStroke()) {
-            NVGRenderer.rectOutline(
-                    x,
-                    y,
-                    w,
-                    h,
-                    thickness,
-                    color
-            );
-        } else {
-            NVGRenderer.rectOutlineStroke(
-                    x,
-                    y,
-                    w,
-                    h,
-                    thickness,
-                    thickness * 3,
-                    color,
-                    0xff000000
-            );
+    private void renderFullBox(final ImDrawList draw, final float x, final float y, final float w, final float h, final float thickness, final int color) {
+        if (settings.getBoxStroke()) {
+            final float stroke = thickness * 3;
+            Draw.frame(draw, x - thickness, y - thickness, w + thickness * 2, h + thickness * 2, stroke, 0xff000000);
         }
+        Draw.frame(draw, x, y, w, h, thickness, color);
     }
 
-    private void renderNameTag(final DrawContext drawContext, final LivingEntity entity, final float x, final float y, final float w) {
+    private void renderNameTag(final ImDrawList draw, final DrawContext drawContext, final LivingEntity entity, final float x, final float y, final float w) {
         final MultipleBooleanProperty indicators = settings.getNameTagIndicators();
         final MultipleBooleanProperty elements = settings.getNameTagElements();
 
@@ -234,7 +206,7 @@ public final class ESPModule extends Module {
             }
         }
 
-        renderNameTagElements(elementList, calculateStartingPosition(elementList, x, y, w));
+        renderNameTagElements(draw, elementList, calculateStartingPosition(elementList, x, y, w));
 
         if (elements.getProperty("Equipment").getValue()) {
             renderEquipment(drawContext, entity, x, y, w, !elementList.isEmpty());
@@ -311,11 +283,11 @@ public final class ESPModule extends Module {
             final NameTagElement element = elements.get(i);
 
             if (element.text() != null) {
-                totalWidth += NAMETAG_FONT.getStringWidth(element.text(), NAMETAG_FONT_SIZE);
+                totalWidth += wtf.uitems.client.renderer.imgui.Text.width(NAMETAG_FONT, element.text(), NAMETAG_FONT_SIZE);
             }
 
             if (element.icon() != null) {
-                totalWidth += ICON_FONT.getStringWidth(element.icon().unicode(), NAMETAG_FONT_SIZE);
+                totalWidth += wtf.uitems.client.renderer.imgui.Text.width(ICON_FONT, element.icon().unicode(), NAMETAG_FONT_SIZE);
             }
 
             if (i < elements.size() - 1) {
@@ -329,56 +301,43 @@ public final class ESPModule extends Module {
         return new Vec2f(startX, y - 4.5F);
     }
 
-    private void renderNameTagElements(final List<NameTagElement> elements, final Vec2f position) {
+    private void renderNameTagElements(final ImDrawList draw, final List<NameTagElement> elements, final Vec2f position) {
         float currentX = position.x;
 
         for (final NameTagElement element : elements) {
             final boolean hasText = element.text() != null;
             final boolean hasIcon = element.icon() != null;
 
-            final float elementWidth = hasText ? NAMETAG_FONT.getStringWidth(element.text(), NAMETAG_FONT_SIZE) : 0;
+            final float elementWidth = hasText ? wtf.uitems.client.renderer.imgui.Text.width(NAMETAG_FONT, element.text(), NAMETAG_FONT_SIZE) : 0;
             final NameTagIcon icon = element.icon();
 
             final float iconWidth = hasIcon
-                    ? ICON_FONT.getStringWidth(icon.unicode(), NAMETAG_FONT_SIZE)
+                    ? wtf.uitems.client.renderer.imgui.Text.width(ICON_FONT, icon.unicode(), NAMETAG_FONT_SIZE)
                     : 0;
 
-            // draw bg
             final float bgPadding = 2;
             final float bgRadius = 2;
-            NVGRenderer.roundedRect(
-                    currentX - bgPadding,
-                    position.y - bgPadding - 4.5F,
-                    elementWidth + iconWidth + bgPadding * 2,
-                    NAMETAG_FONT_SIZE + bgPadding * 2,
-                    bgRadius,
-                    NVGRenderer.BLUR_PAINT
-            );
-            NVGRenderer.roundedRect(
-                    currentX - bgPadding,
-                    position.y - bgPadding - 4.5F,
-                    elementWidth + iconWidth + bgPadding * 2,
-                    NAMETAG_FONT_SIZE + bgPadding * 2,
-                    bgRadius,
-                    ColorUtility.applyOpacity(0xff000000, 0.5F)
-            );
+            final float bgX = currentX - bgPadding;
+            final float bgY = position.y - bgPadding - 4.5F;
+            final float bgW = elementWidth + iconWidth + bgPadding * 2;
+            final float bgH = NAMETAG_FONT_SIZE + bgPadding * 2;
+
+            Effects.blur(draw, bgX, bgY, bgX + bgW, bgY + bgH, bgRadius);
+            Draw.rounded(draw, bgX, bgY, bgW, bgH, bgRadius, ColorUtility.applyOpacity(0xff000000, 0.5F));
 
             float textX = currentX;
 
-            // draw left icon
             if (hasIcon && icon.position() == NameTagIconPosition.LEFT) {
-                ICON_FONT.drawString(icon.unicode(), currentX + icon.horizontalOffset(), position.y + 1, NAMETAG_FONT_SIZE, element.color());
+                wtf.uitems.client.renderer.imgui.Text.draw(draw, ICON_FONT, icon.unicode(), currentX + icon.horizontalOffset(), position.y + 1, NAMETAG_FONT_SIZE, element.color());
                 textX += iconWidth;
             }
 
-            // draw text
             if (hasText) {
-                NAMETAG_FONT.drawString(element.text(), textX, position.y, NAMETAG_FONT_SIZE, element.color());
+                wtf.uitems.client.renderer.imgui.Text.draw(draw, NAMETAG_FONT, element.text(), textX, position.y, NAMETAG_FONT_SIZE, element.color());
             }
 
-            // draw right icon
             if (hasIcon && icon.position() == NameTagIconPosition.RIGHT) {
-                ICON_FONT.drawString(icon.unicode(), textX + elementWidth + icon.horizontalOffset(), position.y + 1, NAMETAG_FONT_SIZE, element.color());
+                wtf.uitems.client.renderer.imgui.Text.draw(draw, ICON_FONT, icon.unicode(), textX + elementWidth + icon.horizontalOffset(), position.y + 1, NAMETAG_FONT_SIZE, element.color());
             }
 
             currentX += elementWidth + iconWidth + 5;

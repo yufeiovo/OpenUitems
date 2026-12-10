@@ -189,6 +189,9 @@ public final class SaveUtility {
     }
 
     public static void saveLocalConfig(final String name) {
+        if (OpalClient.getInstance() == null || OpalClient.getInstance().getModuleRepository() == null) {
+            return;
+        }
         try {
             if (!CONFIGS_DIR.exists()) {
                 CONFIGS_DIR.mkdirs();

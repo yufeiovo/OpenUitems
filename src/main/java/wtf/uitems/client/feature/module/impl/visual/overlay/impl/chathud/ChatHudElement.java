@@ -1,14 +1,16 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay.impl.chathud;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.ChatHudLine;
 import net.minecraft.client.gui.screen.ChatScreen;
 import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
 import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.mixin.ChatHudAccessor;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.misc.chat.ChatUsernameDecorator;
@@ -22,7 +24,7 @@ import static wtf.uitems.client.Constants.mc;
 
 public final class ChatHudElement implements IOverlayElement {
 
-    private static final NVGTextRenderer FONT = FontRepository.getFont("Mifont");
+    private static final Font FONT = Font.MIFONT;
     private static final float FONT_SIZE = 8F;
     private static final float LINE_HEIGHT = 11.2F;
     private static final float WIDTH_SAFETY_PADDING = 4F;
@@ -47,7 +49,7 @@ public final class ChatHudElement implements IOverlayElement {
     }
 
     @Override
-    public void render(final DrawContext context, final float delta, final boolean isBloom) {
+    public void render(final ImDrawList draw, final DrawContext context, final float delta) {
         if (mc.player == null || mc.world == null) {
             return;
         }
@@ -106,7 +108,7 @@ public final class ChatHudElement implements IOverlayElement {
 
             float rowWidth = 0F;
             for (final TextSegment segment : segments) {
-                rowWidth += FONT.getStringWidth(segment.text, FONT_SIZE);
+                rowWidth += Text.width(FONT, segment.text, FONT_SIZE);
             }
 
             rows.add(new LineData(segments, alpha, rowWidth));
@@ -154,13 +156,11 @@ public final class ChatHudElement implements IOverlayElement {
         final float drawX = x;
         final float drawY = smoothPanelY;
 
-        NVGRenderer.globalAlpha(animatedPanelAlpha);
+        final int mark = Draw.mark(draw);
 
-        if (!isBloom && overlay.isBlur()) {
-            NVGRenderer.roundedRect(drawX, drawY, drawW, drawH, radius, NVGRenderer.BLUR_PAINT);
-        }
+        Effects.blur(draw, drawX, drawY, drawX + drawW, drawY + drawH, radius);
 
-        if (!isBloom && settings.isGlow()) {
+        if (settings.isGlow()) {
             final long now = System.currentTimeMillis();
             final float t = (float) ((now % 4000L) / 4000.0);
             final float angle = t * 360F;
@@ -168,35 +168,42 @@ public final class ChatHudElement implements IOverlayElement {
             final int a2 = (int) (70 + 60 * Math.sin((t + 0.25F) * Math.PI * 2));
             final int c1 = ColorUtility.applyOpacity(theme.first, Math.max(0, Math.min(255, (int) (a1 * animatedPanelAlpha))));
             final int c2 = ColorUtility.applyOpacity(theme.second, Math.max(0, Math.min(255, (int) (a2 * animatedPanelAlpha))));
-            NVGRenderer.roundedRectGradient(drawX, drawY, drawW, drawH, radius, c1, c2, angle);
-            NVGRenderer.roundedRectGradient(drawX, drawY, drawW, drawH, radius, c2, c1, angle + 110F);
+            Draw.gradient(draw, drawX, drawY, drawW, drawH, radius, c1, c2, angle);
+            Draw.gradient(draw, drawX, drawY, drawW, drawH, radius, c2, c1, angle + 110F);
         }
 
-        if (isBloom) {
-            NVGRenderer.roundedRect(drawX, drawY, drawW, drawH, radius, ColorUtility.applyOpacity(0xFFFFFFFF, 0.28F * animatedPanelAlpha));
-        } else {
-            NVGRenderer.roundedRect(drawX, drawY, drawW, drawH, radius, ColorUtility.applyOpacity(0x70090909, 0.62F * animatedPanelAlpha));
-            overlay.renderBlurTextureOverlay(drawX, drawY, drawW, drawH, radius);
+        Draw.rounded(draw, drawX, drawY, drawW, drawH, radius, ColorUtility.applyOpacity(0x70090909, 0.62F * animatedPanelAlpha));
+        overlay.renderBlurTextureOverlay(draw, drawX, drawY, drawW, drawH, radius);
+
+        final boolean bloom = Effects.bloom(draw);
+        if (bloom) {
+            final long glow = Effects.beginBloom(draw);
+            Draw.rounded(draw, drawX, drawY, drawW, drawH, radius, ColorUtility.applyOpacity(0xFFFFFFFF, 0.28F * animatedPanelAlpha));
+            Effects.endBloomOnly(draw, glow);
         }
 
-        NVGRenderer.globalAlpha(1F);
+        Draw.fade(draw, mark, animatedPanelAlpha);
 
-        NVGRenderer.scissor(drawX, drawY, drawW, drawH, () -> {
-            for (int i = 0; i < rows.size(); i++) {
-                final LineData row = rows.get(i);
-                final float y = bottomY - i * LINE_HEIGHT;
+        Draw.clip(draw, drawX, drawY, drawW, drawH);
+        if (bloom) {
+            final long glow = Effects.beginBloom(draw);
+            renderRows(draw, rows, x + panelPaddingX, bottomY, false);
+            Effects.endBloomOnly(draw, glow);
+        }
+        renderRows(draw, rows, x + panelPaddingX, bottomY, true);
+        Draw.unclip(draw);
+    }
 
-                float cursorX = x + panelPaddingX;
-                for (final TextSegment segment : row.segments) {
-                    if (isBloom) {
-                        FONT.drawString(segment.text, cursorX, y, FONT_SIZE, segment.color);
-                    } else {
-                        FONT.drawStringWithShadow(segment.text, cursorX, y, FONT_SIZE, segment.color);
-                    }
-                    cursorX += FONT.getStringWidth(segment.text, FONT_SIZE);
-                }
+    private static void renderRows(final ImDrawList draw, final List<LineData> rows, final float left, final float bottomY, final boolean shadow) {
+        for (int i = 0; i < rows.size(); i++) {
+            final float y = bottomY - i * LINE_HEIGHT;
+            float cursorX = left;
+            for (final TextSegment segment : rows.get(i).segments) {
+                cursorX = shadow
+                        ? Text.shadow(draw, FONT, segment.text, cursorX, y, FONT_SIZE, segment.color)
+                        : Text.draw(draw, FONT, segment.text, cursorX, y, FONT_SIZE, segment.color);
             }
-        });
+        }
     }
 
     private List<TextSegment> toSegments(final net.minecraft.text.OrderedText text, final float alpha) {

@@ -802,8 +802,8 @@ public final class ScaffoldModule extends Module implements IslandTrigger {
     }
 
     @Override
-    public void renderIsland(DrawContext context, float posX, float posY, float width, float height, float progress) {
-        this.dynamicIsland.render(context, posX, posY);
+    public void renderIsland(imgui.ImDrawList draw, DrawContext context, float posX, float posY, float width, float height, float progress) {
+        this.dynamicIsland.render(draw, context, posX, posY);
     }
 
     public ScaffoldSettings getSettings() {

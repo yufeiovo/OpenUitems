@@ -1,6 +1,7 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay.impl.potions;
 
 import com.ibm.icu.impl.Pair;
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.entity.effect.StatusEffect;
@@ -9,9 +10,10 @@ import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.util.math.MathHelper;
 import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
 import wtf.uitems.client.feature.module.impl.visual.overlay.IOverlayElement;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Effects;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
@@ -25,7 +27,7 @@ import static wtf.uitems.client.Constants.mc;
 
 public final class PotionsElement implements IOverlayElement {
 
-    private static final NVGTextRenderer FONT = FontRepository.getFont("Mifont");
+    private static final Font FONT = Font.MIFONT;
     private static final float TITLE_SIZE = 8.6F;
     private static final float TEXT_SIZE = 8.0F;
 
@@ -40,7 +42,7 @@ public final class PotionsElement implements IOverlayElement {
     }
 
     @Override
-    public void render(final DrawContext context, final float delta, final boolean isBloom) {
+    public void render(final ImDrawList draw, final DrawContext context, final float delta) {
         if (mc.player == null) {
             return;
         }
@@ -49,7 +51,7 @@ public final class PotionsElement implements IOverlayElement {
         final List<RegistryEntry<StatusEffect>> effects = new ArrayList<>(mc.player.getActiveStatusEffects().keySet());
         effects.sort(Comparator.comparingDouble((RegistryEntry<StatusEffect> entry) -> {
             final StatusEffectInstance instance = mc.player.getActiveStatusEffects().get(entry);
-            return -FONT.getStringWidth(formatEffect(instance), TEXT_SIZE);
+            return -Text.width(FONT, formatEffect(instance), TEXT_SIZE);
         }));
 
         for (RegistryEntry<StatusEffect> entry : effects) {
@@ -68,9 +70,9 @@ public final class PotionsElement implements IOverlayElement {
         final float lineHeight = 11.0F;
         final float headerHeight = 13F;
 
-        float maxTextWidth = FONT.getStringWidth(title, TITLE_SIZE);
+        float maxTextWidth = Text.width(FONT, title, TITLE_SIZE);
         for (final String row : rows) {
-            maxTextWidth = Math.max(maxTextWidth, FONT.getStringWidth(row, TEXT_SIZE));
+            maxTextWidth = Math.max(maxTextWidth, Text.width(FONT, row, TEXT_SIZE));
         }
 
         final float width = Math.max(90F, maxTextWidth + padding * 2F + 2F);
@@ -96,13 +98,11 @@ public final class PotionsElement implements IOverlayElement {
         final float drawY = y;
         final float radius = 5F;
 
-        NVGRenderer.globalAlpha(visibility);
+        final int mark = Draw.mark(draw);
 
-        if (!isBloom && overlay.isBlur()) {
-            NVGRenderer.roundedRect(drawX, drawY, width, height, radius, NVGRenderer.BLUR_PAINT, overlay.getBlurSampleOpacity());
-        }
+        overlay.backdrop(draw, drawX, drawY, width, height, radius);
 
-        if (!isBloom && settings.isGlow()) {
+        if (settings.isGlow()) {
             final long now = System.currentTimeMillis();
             final float t = (float) ((now % 4000L) / 4000.0);
             final float angle = t * 360F;
@@ -110,41 +110,48 @@ public final class PotionsElement implements IOverlayElement {
             final int a2 = (int) (70 + 60 * Math.sin((t + 0.25F) * Math.PI * 2));
             final int c1 = ColorUtility.applyOpacity(colors.first, Math.max(0, Math.min(255, a1)));
             final int c2 = ColorUtility.applyOpacity(colors.second, Math.max(0, Math.min(255, a2)));
-            NVGRenderer.roundedRectGradient(drawX, drawY, width, height, radius, c1, c2, angle);
-            NVGRenderer.roundedRectGradient(drawX, drawY, width, height, radius, c2, c1, angle + 110F);
+            Draw.gradient(draw, drawX, drawY, width, height, radius, c1, c2, angle);
+            Draw.gradient(draw, drawX, drawY, width, height, radius, c2, c1, angle + 110F);
         }
 
-        if (isBloom) {
-            final int bloomBase = settings.isGlow() ? 0x55FFFFFF : 0x35FFFFFF;
-            NVGRenderer.roundedRect(drawX, drawY, width, height, radius, bloomBase);
-            NVGRenderer.roundedRectOutline(drawX, drawY, width, height, radius, 1.15F, ColorUtility.applyOpacity(colors.first, 190));
-            NVGRenderer.roundedRectOutline(drawX + 0.35F, drawY + 0.35F, width - 0.7F, height - 0.7F, radius, 1.0F, ColorUtility.applyOpacity(colors.second, 170));
-        } else {
-            NVGRenderer.roundedRect(drawX, drawY, width, height, radius, overlay.getBlurBackgroundColor());
-            overlay.renderBlurTextureOverlay(drawX, drawY, width, height, radius);
+        overlay.tint(draw, drawX, drawY, width, height, radius);
+
+        final boolean bloom = Effects.bloom(draw);
+        if (bloom) {
+            final long glow = Effects.beginBloom(draw);
+            Draw.rounded(draw, drawX, drawY, width, height, radius, settings.isGlow() ? 0x55FFFFFF : 0x35FFFFFF);
+            Draw.outline(draw, drawX, drawY, width, height, radius, 1.15F, ColorUtility.applyOpacity(colors.first, 190));
+            Draw.outline(draw, drawX + 0.35F, drawY + 0.35F, width - 0.7F, height - 0.7F, radius, 1.0F, ColorUtility.applyOpacity(colors.second, 170));
+            Text.draw(draw, FONT, title, drawX + padding, drawY + padding + 6.5F, TITLE_SIZE, -1);
+            Effects.endBloomOnly(draw, glow);
         }
 
-        if (isBloom) {
-            FONT.drawString(title, drawX + padding, drawY + padding + 6.5F, TITLE_SIZE, -1);
-        } else {
-            FONT.drawGradientString(title, drawX + padding, drawY + padding + 6.5F, TITLE_SIZE, colors.first, colors.second, false);
-        }
+        Text.gradient(draw, FONT, title, drawX + padding, drawY + padding + 6.5F, TITLE_SIZE, colors.first, colors.second, false);
 
         final float rowStartY = drawY + padding + headerHeight + 6F;
         final float revealHeight = animatedRows * lineHeight + 1F;
-        NVGRenderer.scissor(drawX, rowStartY - 8F, width, Math.max(0F, revealHeight), () -> {
-            float rowY = rowStartY;
-            for (final String row : rows) {
-                if (isBloom) {
-                    FONT.drawString(row, drawX + padding, rowY, TEXT_SIZE, -1);
-                } else {
-                    FONT.drawStringWithShadow(row, drawX + padding, rowY, TEXT_SIZE, -1);
-                }
-                rowY += lineHeight;
-            }
-        });
+        Draw.clip(draw, drawX, rowStartY - 8F, width, Math.max(0F, revealHeight));
+        if (bloom) {
+            final long glow = Effects.beginBloom(draw);
+            renderRows(draw, rows, drawX + padding, rowStartY, lineHeight, false);
+            Effects.endBloomOnly(draw, glow);
+        }
+        renderRows(draw, rows, drawX + padding, rowStartY, lineHeight, true);
+        Draw.unclip(draw);
 
-        NVGRenderer.globalAlpha(1F);
+        Draw.fade(draw, mark, visibility);
+    }
+
+    private static void renderRows(final ImDrawList draw, final List<String> rows, final float x, final float startY, final float lineHeight, final boolean shadow) {
+        float rowY = startY;
+        for (final String row : rows) {
+            if (shadow) {
+                Text.shadow(draw, FONT, row, x, rowY, TEXT_SIZE, -1);
+            } else {
+                Text.draw(draw, FONT, row, x, rowY, TEXT_SIZE, -1);
+            }
+            rowY += lineHeight;
+        }
     }
 
     private String formatEffect(final StatusEffectInstance instance) {

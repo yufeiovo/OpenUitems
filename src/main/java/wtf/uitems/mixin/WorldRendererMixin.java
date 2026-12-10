@@ -9,13 +9,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import wtf.uitems.client.OpalClient;
-import wtf.uitems.client.feature.module.impl.visual.overlay.HUDModule;
 import wtf.uitems.client.feature.helper.impl.render.FrustumHelper;
 import wtf.uitems.client.feature.module.impl.visual.AmbienceModule;
-import static wtf.uitems.client.Constants.mc;
 
 @Mixin(WorldRenderer.class)
 public final class WorldRendererMixin {
@@ -23,15 +20,6 @@ public final class WorldRendererMixin {
     @Shadow
     @Final
     private WorldRenderState worldRenderState;
-
-    @Redirect(
-            method = "getTransparencyPostEffectProcessor",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MinecraftClient;isFabulousGraphicsOrBetter()Z")
-    )
-    private boolean redirectFabulousGraphics() {
-        return mc.isFabulousGraphicsOrBetter()
-                || OpalClient.getInstance().getModuleRepository().getModule(HUDModule.class).hasOverlayContent();
-    }
 
     @Inject(
             method = "renderSky",

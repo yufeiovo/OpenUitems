@@ -1,13 +1,11 @@
 package wtf.uitems.client.feature.module.impl.visual.overlay;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 
 public interface IOverlayElement {
 
-    void render(DrawContext context, float delta, boolean isBloom);
-
-    default void renderBlur(DrawContext context, float delta) {
-    }
+    void render(ImDrawList draw, DrawContext context, float delta);
 
     default void onResize() {
     }
@@ -22,5 +20,7 @@ public interface IOverlayElement {
         return true;
     }
 
-    boolean isBloom();
+    default boolean isBloom() {
+        return true;
+    }
 }

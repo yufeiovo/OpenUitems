@@ -1,12 +1,13 @@
 package wtf.uitems.client.feature.module.impl.world.scaffold;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import wtf.uitems.client.renderer.MinecraftRenderer;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
-import wtf.uitems.client.renderer.text.NVGTextRenderer;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.utility.player.MoveUtility;
 import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.animation.Animation;
@@ -26,9 +27,9 @@ public final class ScaffoldIsland {
 
     private Animation blockCounterAnimation;
 
-    public void render(DrawContext context, float posX, float posY) {
-        final NVGTextRenderer titleFont = FontRepository.getFont("productsans-bold");
-        final NVGTextRenderer footerFont = FontRepository.getFont("productsans-medium");
+    public void render(ImDrawList draw, DrawContext context, float posX, float posY) {
+        final Font titleFont = Font.PRODUCT_SANS_BOLD;
+        final Font footerFont = Font.PRODUCT_SANS_MEDIUM;
 
         final float titleTextSize = 8;
         final float secondaryTextSize = 6;
@@ -42,20 +43,17 @@ public final class ScaffoldIsland {
         final String postStackText = "block" + (stackSize != 1 ? "s" : "");
         final String bpsText = MoveUtility.getBlocksPerSecond() + " b/s";
 
-        width = 130 + Math.max(titleFont.getStringWidth(stackText, titleTextSize) + footerFont.getStringWidth(postStackText, titleTextSize), footerFont.getStringWidth(bpsText, secondaryTextSize));
+        final float stackWidth = Text.width(titleFont, stackText, titleTextSize);
+        width = 130 + Math.max(stackWidth + Text.width(footerFont, postStackText, titleTextSize), Text.width(footerFont, bpsText, secondaryTextSize));
 
-        // TODO: replace with scaffold block
         int color = -1;
         if (isBlock) {
             color = ColorUtility.applyOpacity(((BlockItem) handStack.getItem()).getBlock().getDefaultMapColor().color, 255);
         }
 
-        final float prevGlobalAlpha = NVGRenderer.globalAlpha;
-        NVGRenderer.globalAlpha(1);
-        NVGRenderer.roundedRect(posX + 5.5f, posY + 4f, 17, 17, 8.25f, ColorUtility.applyOpacity(color, 120));
-        NVGRenderer.globalAlpha(prevGlobalAlpha);
+        Draw.rounded(draw, posX + 5.5f, posY + 4f, 17, 17, 8.25f, ColorUtility.applyOpacity(color, 120));
 
-        if (handStack.getItem() instanceof BlockItem) {
+        if (isBlock) {
             MinecraftRenderer.addToQueue(() -> {
                 context.getMatrices().pushMatrix();
                 context.getMatrices().translate(posX + 8.f, posY + 6.5f);
@@ -65,7 +63,7 @@ public final class ScaffoldIsland {
             });
         }
 
-        NVGRenderer.roundedRect(posX + 28, posY + 11.5f, 85, 2.5f, 1.5f, ColorUtility.darker(color, 0.55f));
+        Draw.rounded(draw, posX + 28, posY + 11.5f, 85, 2.5f, 1.5f, ColorUtility.darker(color, 0.55f));
 
         final float scaledWidth = (Math.min(stackSize, 64) / 64f) * 85;
         if (this.blockCounterAnimation == null) {
@@ -75,13 +73,13 @@ public final class ScaffoldIsland {
             this.blockCounterAnimation.run(scaledWidth);
         }
         if (stackSize > 0) {
-            NVGRenderer.roundedRectGradient(posX + 28, posY + 11.5f, this.blockCounterAnimation.getValue(), 2.5f, 1.25f, ColorUtility.darker(color, 0.4f), color, 0);
+            Draw.gradient(draw, posX + 28, posY + 11.5f, this.blockCounterAnimation.getValue(), 2.5f, 1.25f, ColorUtility.darker(color, 0.4f), color, 0);
         }
 
-        titleFont.drawString(stackText, posX + 28 + 85 + 7, posY + 12, titleTextSize, color);
-        footerFont.drawString(postStackText, posX + 28 + 85 + 7 + titleFont.getStringWidth(stackText, titleTextSize), posY + 12, titleTextSize, -1);
+        Text.draw(draw, titleFont, stackText, posX + 28 + 85 + 7, posY + 12, titleTextSize, color);
+        Text.draw(draw, footerFont, postStackText, posX + 28 + 85 + 7 + stackWidth, posY + 12, titleTextSize, -1);
 
-        footerFont.drawString(bpsText, posX + 28 + 85 + 7, posY + 12 + titleTextSize - 1, secondaryTextSize, ColorUtility.MUTED_COLOR);
+        Text.draw(draw, footerFont, bpsText, posX + 28 + 85 + 7, posY + 12 + titleTextSize - 1, secondaryTextSize, ColorUtility.MUTED_COLOR);
     }
 
     public void onDisable() {

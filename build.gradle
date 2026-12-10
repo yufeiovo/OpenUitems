@@ -45,11 +45,10 @@ dependencies {
     // implementation 'org.graalvm.sdk:graalvm-sdk:24.0.0'
     // implementation 'org.graalvm.js:js:24.0.0'
 
-    // NanoVG
-    include implementation('org.lwjgl:lwjgl-nanovg:3.3.3')
-    include runtimeOnly('org.lwjgl:lwjgl-nanovg:3.3.3:natives-windows')
-    include runtimeOnly('org.lwjgl:lwjgl-nanovg:3.3.3:natives-linux')
-    include runtimeOnly('org.lwjgl:lwjgl-nanovg:3.3.3:natives-macos')
+    include implementation("io.github.spair:imgui-java-binding:${project.imgui_version}")
+    ["windows", "linux", "macos"].each { os ->
+        include runtimeOnly("io.github.spair:imgui-java-natives-${os}:${project.imgui_version}")
+    }
 
     // Java Keyring
     include implementation('com.github.javakeyring:java-keyring:1.0.4')

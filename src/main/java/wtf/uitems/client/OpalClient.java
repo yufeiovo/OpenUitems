@@ -129,6 +129,7 @@ public final class OpalClient {
                     new FullBrightModule(),
                     new AnimationsModule(),
                     new HUDModule(),
+                    new PostProcessingModule(),
                     new ChamsModule(),
                     new ESPModule(),
                     new ChestESPModule(),

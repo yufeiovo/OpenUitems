@@ -1,5 +1,6 @@
 package wtf.uitems.client.screen.click.dropdown.component;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.utility.KeyInput;
 
@@ -11,7 +12,7 @@ public interface IOpalComponent {
     default void close() {
     }
 
-    void render(final DrawContext context, final int mouseX, final int mouseY, final float delta);
+    void render(final ImDrawList draw, final DrawContext context, final int mouseX, final int mouseY, final float delta);
 
     void mouseClicked(final double mouseX, final double mouseY, final int button);
 

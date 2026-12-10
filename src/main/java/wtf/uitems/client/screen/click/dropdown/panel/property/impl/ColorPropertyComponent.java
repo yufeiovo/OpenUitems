@@ -1,12 +1,14 @@
 package wtf.uitems.client.screen.click.dropdown.panel.property.impl;
 
+import imgui.ImDrawList;
 import net.minecraft.client.gui.DrawContext;
 import wtf.uitems.client.feature.module.property.impl.ColorProperty;
-import wtf.uitems.client.renderer.NVGRenderer;
-import wtf.uitems.client.renderer.repository.FontRepository;
+import wtf.uitems.client.renderer.imgui.Colors;
+import wtf.uitems.client.renderer.imgui.Draw;
+import wtf.uitems.client.renderer.imgui.Font;
+import wtf.uitems.client.renderer.imgui.Text;
 import wtf.uitems.client.screen.click.dropdown.panel.property.PropertyPanel;
 import wtf.uitems.utility.misc.HoverUtility;
-import wtf.uitems.utility.render.ColorUtility;
 import wtf.uitems.utility.render.animation.Animation;
 import wtf.uitems.utility.render.animation.Easing;
 
@@ -25,46 +27,47 @@ public final class ColorPropertyComponent extends PropertyPanel<ColorProperty> {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void render(ImDrawList draw, DrawContext context, int mouseX, int mouseY, float delta) {
+        super.render(draw, context, mouseX, mouseY, delta);
 
         expandAnimation.run(expanded ? 1 : 0);
 
-        FontRepository.getFont("productsans-medium").drawString(getProperty().getName(), x + 5, y + 10.5F, 7, getTitleColor());
-        NVGRenderer.roundedRect(x + width - 22, y + 3.5F, 18, 10, 3, getProperty().getValue());
+        Text.draw(draw, Font.PRODUCT_SANS_MEDIUM, getProperty().getName(), x + 5, y + 10.5F, 7, getTitleColor());
+        Draw.rounded(draw, x + width - 22, y + 3.5F, 18, 10, 3, getProperty().getValue());
 
         final float xPos = x + 5;
         final float yPos = y + DEFAULT_HEIGHT;
         final float w = 65;
         final float h = 50;
 
-        NVGRenderer.scissor(x, y, width, height, () -> {
-            if (expandAnimation.getValue() > 0) {
-                switch (colorDragType) {
-                    case HUE -> {
-                        getProperty().setHue(Math.min(1, Math.max(0, ((mouseY - yPos) / h))));
-                    }
-                    case PICKER -> {
-                        getProperty().setSaturation(Math.min(1, Math.max(0, (mouseX - xPos) / w)));
-                        getProperty().setBrightness(Math.min(1, Math.max(0, 1 - ((mouseY - yPos) / h))));
-                    }
+        if (expandAnimation.getValue() > 0 && mouseX != -1) {
+            switch (colorDragType) {
+                case HUE -> getProperty().setHue(Math.min(1, Math.max(0, ((mouseY - yPos) / h))));
+                case PICKER -> {
+                    getProperty().setSaturation(Math.min(1, Math.max(0, (mouseX - xPos) / w)));
+                    getProperty().setBrightness(Math.min(1, Math.max(0, 1 - ((mouseY - yPos) / h))));
                 }
-
-                final float[] hsb = getProperty().getHSB();
-
-                getProperty().updateValue();
-
-                // Picker
-                NVGRenderer.rect(xPos, yPos, w, h, Color.getHSBColor(hsb[0], 1, 1).getRGB());
-                NVGRenderer.rectGradient(xPos, yPos, w, h, Color.getHSBColor(hsb[0], 0, 1).getRGB(), ColorUtility.applyOpacity(Color.getHSBColor(hsb[0], 0, 1).getRGB(), 0), 0);
-                NVGRenderer.rectGradient(xPos, yPos, w, h, ColorUtility.applyOpacity(Color.getHSBColor(hsb[0], 1, 0).getRGB(), 0), Color.getHSBColor(hsb[0], 1, 0).getRGB(), 90);
-
-                // Hue
-                NVGRenderer.rainbowRect(xPos + w + 5, yPos, 8, h);
+                case null, default -> {
+                }
             }
 
-            setHeight(DEFAULT_HEIGHT + (h * expandAnimation.getValue()));
-        });
+            final float[] hsb = getProperty().getHSB();
+            getProperty().updateValue();
+
+            Draw.clip(draw, x, y, width, height);
+            final int hue = Color.getHSBColor(hsb[0], 1, 1).getRGB();
+            final int white = Colors.im(0xFFFFFFFF);
+            final int clear = Colors.im(0x00FFFFFF);
+            final int black = Colors.im(0xFF000000);
+            final int none = Colors.im(0x00000000);
+            Draw.rect(draw, xPos, yPos, w, h, hue);
+            draw.addRectFilledMultiColor(xPos, yPos, xPos + w, yPos + h, white, clear, clear, white);
+            draw.addRectFilledMultiColor(xPos, yPos, xPos + w, yPos + h, none, none, black, black);
+            Draw.hue(draw, xPos + w + 5, yPos, 8, h);
+            Draw.unclip(draw);
+        }
+
+        setHeight(DEFAULT_HEIGHT + (h * expandAnimation.getValue()));
     }
 
     @Override

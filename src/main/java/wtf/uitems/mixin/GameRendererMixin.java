@@ -4,12 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.render.GuiRenderer;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.render.*;
-import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.util.ObjectAllocator;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.hit.HitResult;
@@ -28,10 +23,7 @@ import wtf.uitems.client.feature.module.impl.combat.BacktrackModule;
 import wtf.uitems.client.feature.module.impl.combat.killaura.KillAuraModule;
 import wtf.uitems.client.feature.module.impl.movement.TargetStrafeModule;
 import wtf.uitems.client.feature.module.impl.visual.ChestESPModule;
-import wtf.uitems.client.renderer.overlay.ClientInGameOverlay;
-import wtf.uitems.client.renderer.shader.ShaderFramebuffer;
-import wtf.uitems.client.screen.click.AbstractClickGui;
-import wtf.uitems.client.verify.VerifyManager;
+import wtf.uitems.client.renderer.imgui.ImGuiManager;
 import wtf.uitems.event.EventDispatcher;
 import wtf.uitems.event.impl.render.RenderWorldEvent;
 
@@ -41,23 +33,8 @@ public abstract class GameRendererMixin {
     @Final @Shadow
     private BufferBuilderStorage buffers;
 
-    @Shadow @Final
-    private MinecraftClient client;
-    @Shadow @Final
-    private GuiRenderState guiState;
-    @Shadow @Final
-    private GuiRenderer guiRenderer;
-    @Shadow @Final
-    private FogRenderer fogRenderer;
     @Unique
     private boolean passThroughBlocks;
-
-    @Inject(method = "onResized", at = @At("HEAD"))
-    private void hookOnResized(int width, int height, CallbackInfo ci) {
-        ShaderFramebuffer.onResized(width, height);
-    }
-
-
 
     @WrapOperation(method = "renderWorld", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/ObjectAllocator;Lnet/minecraft/client/render/RenderTickCounter;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"))
     private void hookRenderWorld(WorldRenderer instance, ObjectAllocator allocator, RenderTickCounter tickCounter, boolean renderBlockOutline, Camera camera, Matrix4f positionMatrix, Matrix4f matrix4f, Matrix4f projectionMatrix, GpuBufferSlice fogBuffer, Vector4f fogColor, boolean renderSky, Operation<Void> original, @Local(ordinal = 1) final Matrix4f matrix4f2) {
@@ -118,29 +95,14 @@ public abstract class GameRendererMixin {
     //     }
     // }
 
-    @Inject(
-            method = "render",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V",
-                    shift = At.Shift.AFTER
-            )
-    )
-    private void postRender(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci, @Local DrawContext context) {
-        // Do not run custom GUI post-pass on menu/login screens.
-        if (this.client.world == null || !VerifyManager.getInstance().isAuthenticated()) {
-            return;
-        }
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V"))
+    private void flushImGuiUnder(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+        ImGuiManager.flushUnder();
+    }
 
-        if (!(this.client.currentScreen instanceof AbstractClickGui)) {
-            return;
-        }
-
-        this.guiState.clear();
-        ClientInGameOverlay.renderClickGui(
-                context, tickCounter.getTickProgress(false)
-        );
-        this.guiRenderer.render(this.fogRenderer.getFogBuffer(FogRenderer.FogType.NONE));
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V", shift = At.Shift.AFTER))
+    private void flushImGuiOver(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+        ImGuiManager.flushOver();
     }
 
     private boolean hasRenderWorldWork() {
